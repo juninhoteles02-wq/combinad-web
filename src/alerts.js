@@ -88,13 +88,16 @@ async function notify(contexto, opts = {}) {
     enviando = true;
     try {
       const wa = require("./whatsapp"); // carregado aqui para não criar dependência circular
-      let ok = await wa.sendText(phoneNumberId, env.alertPhone, texto);
-      if (!ok && env.alertTemplate) {
-        // fora da janela de 24h: tenta o template (variável única, sem quebra de linha)
+      let ok = false;
+      if (env.alertTemplate) {
+        // Com template configurado, ele vai primeiro: a Meta aceita o texto livre na hora e só
+        // depois recusa a entrega quando a janela de 24h está fechada, então não dá para usar o
+        // "deu certo" do texto como sinal. Variável única, sem quebra de linha.
         ok = await wa.sendTemplate(phoneNumberId, env.alertPhone, env.alertTemplate, "pt_BR", [
           { type: "body", parameters: [{ type: "text", text: texto.replace(/\s*\n\s*/g, " | ").slice(0, 900) }] },
         ]);
       }
+      if (!ok) ok = await wa.sendText(phoneNumberId, env.alertPhone, texto); // sem template, ou template recusado
       if (ok) {
         ultimoEnvio.set(chave, { em: agora, suprimidos: 0 });
         enviadosNaHora.push(agora);

@@ -67,10 +67,11 @@ async function run() {
   assert.ok(enviados.length <= 8, "passou do limite por hora: " + enviados.length);
   console.log("OK: limite de alertas por hora respeitado (" + enviados.length + ")");
 
-  // ---- template quando o texto livre não chega ----
+  // ---- com template configurado, ele vai primeiro (a Meta aceita o texto e recusa a entrega depois) ----
   env.alertTemplate = "alerta_falha";
   let viaTemplate = null;
-  wa.sendText = async () => false;
+  let textoTentado = 0;
+  wa.sendText = async () => { textoTentado++; return true; };
   wa.sendTemplate = async (pn, to, nome, lang, comps) => { viaTemplate = { nome, texto: comps[0].parameters[0].text }; return true; };
   // limpa o limite da hora esperando outro contexto: usa import novo do módulo
   delete require.cache[require.resolve("../src/alerts")];
@@ -78,7 +79,14 @@ async function run() {
   assert.strictEqual(await alerts2.notify("fora das 24h", { erro: new Error("janela fechada") }), true);
   assert.strictEqual(viaTemplate.nome, "alerta_falha");
   assert.ok(!viaTemplate.texto.includes("\n"));
-  console.log("OK: se o texto livre falha, usa o template");
+  assert.strictEqual(textoTentado, 0, "não deve mandar texto livre quando o template funciona");
+  console.log("OK: com template configurado, usa o template primeiro");
+
+  // template recusado (ex.: ainda em análise): cai para o texto livre
+  wa.sendTemplate = async () => false;
+  assert.strictEqual(await alerts2.notify("template recusado", { erro: new Error("template em analise") }), true);
+  assert.strictEqual(textoTentado, 1);
+  console.log("OK: se o template é recusado, tenta o texto livre");
 
   // ---- whatsapp.js: nova tentativa e alerta ----
   wa.sendText = sendTextOriginal; wa.sendTemplate = sendTemplateOriginal;
