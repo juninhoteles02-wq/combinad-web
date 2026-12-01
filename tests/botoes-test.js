@@ -33,3 +33,21 @@ console.log("botoes-test OK");
   assert.ok(fs.existsSync(f) && fs.statSync(f).size < 5 * 1024 * 1024, "imagem existe e tem menos de 5 MB");
   console.log("OK: tabela de preços em imagem");
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// ---- nota interna não vira resposta nem fica no histórico ----
+(() => {
+  const assert = require("assert");
+  const { ehMarcadorInterno, limparHistorico } = require("../src/historicoLimpo");
+  assert.ok(ehMarcadorInterno("(opções de serviço enviadas por botões)"));
+  assert.ok(ehMarcadorInterno("  (botões enviados)  "));
+  assert.ok(!ehMarcadorInterno("Oi! Posso te ajudar?"));
+  assert.ok(!ehMarcadorInterno("O corte custa R$ 35 (sem barba)."));
+  assert.ok(!ehMarcadorInterno(""));
+  const h = limparHistorico([
+    { role: "user", content: "oi" },
+    { role: "assistant", content: "(opções de serviço enviadas por botões)" },
+    { role: "assistant", content: "Posso ajudar?" },
+  ]);
+  assert.deepStrictEqual(h.map((m) => m.content), ["oi", "Posso ajudar?"]);
+  console.log("OK: marcador interno fora do histórico e das respostas");
+})();

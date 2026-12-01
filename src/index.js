@@ -7,6 +7,7 @@ const sched = require("./scheduling");
 const { buildTools, describe } = require("./tools");
 const { buildOwnerTools } = require("./ownerTools");
 const { clientRules, ownerRules } = require("./prompts");
+const { ehMarcadorInterno, limparHistorico } = require("./historicoLimpo");
 const ownerSession = require("./ownerSession");
 const ai = require("./ai");
 const alerts = require("./alerts");
@@ -125,6 +126,7 @@ async function handleClientMessage(client, from, text) {
       console.error("Não consegui carregar o histórico salvo:", err.message);
     }
   }
+  convo.history = limparHistorico(convo.history);
   convo.history.push({ role: "user", content: text });
 
   const upcoming = await gcal.listUpcomingForPhone(client.calendarId, from);
@@ -172,8 +174,9 @@ async function handleClientMessage(client, from, text) {
   });
 
   convo.history = trimHistory(messages);
-  const finalText = (reply || "").trim();
-  convo.history.push({ role: "assistant", content: finalText || "(opções de serviço enviadas por botões)" });
+  let finalText = (reply || "").trim();
+  if (ehMarcadorInterno(finalText)) finalText = ""; // a IA copiou uma nota interna: não manda isso ao cliente
+  if (finalText) convo.history.push({ role: "assistant", content: finalText });
   // Guarda o contexto em segundo plano; se falhar, a conversa segue normal.
   gcal.salvarHistorico(client.calendarId, from, convo.history).catch((err) => console.error("Não consegui salvar o histórico:", err.message));
   if (finalText && !botoesEnviados && ePerguntaDeServico(finalText, client.services)) {
@@ -185,7 +188,7 @@ async function handleClientMessage(client, from, text) {
     await wa.sendText(client.phoneNumberId, from, finalText);
   } else if (!botoesEnviados) {
     // Resposta vazia e nenhum botão foi enviado neste turno: usa o fallback.
-    await wa.sendText(client.phoneNumberId, from, "Desculpa, pode repetir?");
+    await wa.sendText(client.phoneNumberId, from, `Oi! Posso te mostrar os valores ou marcar um horário. Como posso ajudar?`);
   }
   // Se botoesEnviados e finalText vazio: os botões já carregam a pergunta,
   // não manda nada a mais.
