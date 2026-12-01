@@ -20,7 +20,7 @@ console.log("botoes-test OK");
   const ctx = { enviarTabela: async () => { enviada++; return true; } };
   const tool = buildTools(elias, "5521999990000", ctx).find((t) => t.name === "enviar_tabela_precos");
   assert.ok(tool, "o Elias deve ter a ferramenta da tabela");
-  assert.deepStrictEqual(await tool.execute(), { ok: true, aviso: "Imagem enviada ao cliente." });
+  assert.deepStrictEqual(await tool.execute(), { ok: true, aviso: "Imagem e botões de serviço enviados ao cliente. Não escreva nada; responda vazio." });
   assert.strictEqual(enviada, 1);
   const falha = await buildTools(elias, "5521999990000", { enviarTabela: async () => false }).find((t) => t.name === "enviar_tabela_precos").execute();
   assert.strictEqual(falha.ok, false);

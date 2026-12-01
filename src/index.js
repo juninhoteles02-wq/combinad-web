@@ -148,15 +148,18 @@ async function handleClientMessage(client, from, text) {
     enviarTabela: async () => {
       const arquivo = client.images && client.images.tabela;
       if (!arquivo) return false;
-      return wa.sendImage(client.phoneNumberId, from, `${env.publicUrl}/midia/${encodeURIComponent(arquivo)}`, `Tabela de serviços ${client.displayName}`);
+      const enviou = await wa.sendImage(client.phoneNumberId, from, `${env.publicUrl}/midia/${encodeURIComponent(arquivo)}`, `Tabela de serviços ${client.displayName}`);
+      // Logo depois da tabela vêm os botões de serviço, para o cliente tocar em vez de digitar.
+      if (enviou) await ctx.enviarOpcoesServico("Quer marcar um horário? Escolha o serviço:");
+      return enviou;
     },
-    enviarOpcoesServico: async () => {
+    enviarOpcoesServico: async (intro) => {
       const marca = (client.emoji && client.emoji.marca) || "💈";
       const linhas = Object.entries(client.services).map(([nome, s]) => `${nome} - R$ ${s.price}`).join("\n");
       await wa.sendButtons(
         client.phoneNumberId,
         from,
-        `Qual serviço você quer? ${marca}\n\n${linhas}`,
+        intro ? `${intro} ${marca}` : `Qual serviço você quer? ${marca}\n\n${linhas}`,
         Object.keys(client.services).map((nome) => ({ id: nome, title: nome }))
       );
       botoesEnviados = true;

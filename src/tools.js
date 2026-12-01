@@ -62,11 +62,11 @@ function buildTools(client, telefone, ctx) {
   const tabela = client.images && client.images.tabela
     ? [{
         name: "enviar_tabela_precos",
-        description: "Envia ao cliente a imagem oficial da tabela de serviços e preços da barbearia. Use quando o cliente pedir a tabela, os preços, 'quanto custa' ou a lista de serviços. Depois de chamar, escreva no máximo uma frase curta (ex.: 'Te mandei a tabela. Quer marcar um horário?'); não repita a lista de preços em texto.",
+        description: "Envia ao cliente a imagem oficial da tabela de serviços e preços da barbearia. Use quando o cliente pedir a tabela, os preços, 'quanto custa' ou a lista de serviços. Ela já manda, logo depois da imagem, os botões para o cliente escolher o serviço. Depois de chamar, não escreva mais nada: deixe a resposta final vazia, porque a imagem e a pergunta já foram enviadas.",
         parameters: { type: "object", properties: {} },
         async execute() {
           const ok = ctx.enviarTabela ? await ctx.enviarTabela() : false;
-          return ok ? { ok: true, aviso: "Imagem enviada ao cliente." } : { ok: false, aviso: "Não consegui enviar a imagem. Passe os preços em texto." };
+          return ok ? { ok: true, aviso: "Imagem e botões de serviço enviados ao cliente. Não escreva nada; responda vazio." } : { ok: false, aviso: "Não consegui enviar a imagem. Passe os preços em texto." };
         },
       }]
     : [];
