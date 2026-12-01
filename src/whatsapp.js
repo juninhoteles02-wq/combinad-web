@@ -52,6 +52,13 @@ async function sendTemplate(phoneNumberId, to, templateName, languageCode, compo
   );
 }
 
+// Envia uma imagem por link público (a Meta baixa o arquivo; máximo 5 MB, JPG ou PNG).
+async function sendImage(phoneNumberId, to, link, caption) {
+  const image = { link };
+  if (caption) image.caption = caption;
+  return postMessage(phoneNumberId, { to, body: { type: "image", image } }, "imagem", to);
+}
+
 // Envia até 3 botões de resposta rápida (o cliente toca, não precisa digitar).
 // buttons: [{ id, title }], title com no máximo 20 caracteres (limite da Meta).
 async function sendButtons(phoneNumberId, to, bodyText, buttons) {
@@ -117,4 +124,4 @@ function parseIncoming(body) {
   return out;
 }
 
-module.exports = { sendText, sendTemplate, sendButtons, parseIncoming };
+module.exports = { sendText, sendTemplate, sendImage, sendButtons, parseIncoming };

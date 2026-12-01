@@ -8,3 +8,28 @@ assert(!ePerguntaDeServico("Pronto, seu Corte está agendado para terça às 10h
 assert(!ePerguntaDeServico("Qual horário fica melhor pra você?", sv));
 assert(!ePerguntaDeServico("O Corte custa R$ 30.", sv));
 console.log("botoes-test OK");
+
+// ---- tabela de preços em imagem ----
+(async () => {
+  const assert = require("assert");
+  const { buildTools } = require("../src/tools");
+  const { CLIENTS } = require("../src/config");
+  const { clientRules } = require("../src/prompts");
+  const elias = CLIENTS.find((c) => c.id === "elias") || CLIENTS[0];
+  let enviada = 0;
+  const ctx = { enviarTabela: async () => { enviada++; return true; } };
+  const tool = buildTools(elias, "5521999990000", ctx).find((t) => t.name === "enviar_tabela_precos");
+  assert.ok(tool, "o Elias deve ter a ferramenta da tabela");
+  assert.deepStrictEqual(await tool.execute(), { ok: true, aviso: "Imagem enviada ao cliente." });
+  assert.strictEqual(enviada, 1);
+  const falha = await buildTools(elias, "5521999990000", { enviarTabela: async () => false }).find((t) => t.name === "enviar_tabela_precos").execute();
+  assert.strictEqual(falha.ok, false);
+  const semImagem = { ...elias, images: undefined };
+  assert.ok(!buildTools(semImagem, "5521999990000", {}).some((t) => t.name === "enviar_tabela_precos"), "sem imagem, sem a ferramenta");
+  assert.ok(clientRules(elias, "5521999990000", "", null, null).includes("enviar_tabela_precos"));
+  assert.ok(!clientRules(semImagem, "5521999990000", "", null, null).includes("enviar_tabela_precos"));
+  const fs = require("fs"), path = require("path");
+  const f = path.join(__dirname, "..", "media", elias.images.tabela);
+  assert.ok(fs.existsSync(f) && fs.statSync(f).size < 5 * 1024 * 1024, "imagem existe e tem menos de 5 MB");
+  console.log("OK: tabela de preços em imagem");
+})().catch((e) => { console.error(e); process.exit(1); });

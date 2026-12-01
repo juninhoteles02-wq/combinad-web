@@ -19,6 +19,8 @@ require("./reminders"); // agenda o lembrete da véspera (node-cron)
 const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+// Imagens públicas que o assistente envia (ex.: tabela de preços). A Meta baixa daqui.
+app.use("/midia", express.static(require("path").join(__dirname, "..", "media"), { maxAge: "1h", index: false }));
 
 // ---------- estado em memória (por conversa) ----------
 const { getClientConvo, lembretePendente } = require("./state");
@@ -140,6 +142,11 @@ async function handleClientMessage(client, from, text) {
       if (client.owner.phone) {
         await wa.sendText(client.phoneNumberId, client.owner.phone, `🔔 Um cliente pediu atendimento pelo Combinado.\nMotivo: ${motivo}`);
       }
+    },
+    enviarTabela: async () => {
+      const arquivo = client.images && client.images.tabela;
+      if (!arquivo) return false;
+      return wa.sendImage(client.phoneNumberId, from, `${env.publicUrl}/midia/${encodeURIComponent(arquivo)}`, `Tabela de serviços ${client.displayName}`);
     },
     enviarOpcoesServico: async () => {
       const marca = (client.emoji && client.emoji.marca) || "💈";

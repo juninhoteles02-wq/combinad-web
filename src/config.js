@@ -24,10 +24,12 @@ const CLIENTS = [
     // fofo/de rosto liberado, combina com nichos mais afetivos). Ver prompts.js.
     emoji: { marca: "💈", estilo: "reservado" },
     services: {
-      "Corte": { min: 30, price: 30 },
+      "Corte": { min: 30, price: 35 },
       "Barba": { min: 30, price: 25 },
-      "Corte + Barba": { min: 60, price: 50 },
+      "Corte + Barba": { min: 60, price: 55 },
     },
+    // Imagens que o assistente pode mandar (arquivos da pasta media/, servidos em /midia).
+    images: { tabela: "tabela-don-correia.jpg" },
     // openDay/closeDay: 0=domingo .. 6=sábado
     businessHours: { openDay: 2, closeDay: 6, openHour: 9, closeHour: 19, lunchStart: 12, lunchEnd: 13 },
     owner: {
@@ -178,6 +180,8 @@ module.exports = {
     openaiModel: process.env.OPENAI_MODEL || "gpt-4o-mini",
     googleKeyPath: process.env.GOOGLE_SERVICE_ACCOUNT_KEY_PATH || "./secrets/combinado-servidor.json",
     port: parseInt(process.env.PORT || "3000", 10),
+    // Endereço público do servidor (a Meta baixa as imagens daqui). Troque no Render se o domínio mudar.
+    publicUrl: (process.env.PUBLIC_URL || "https://combinad-web.onrender.com").replace(/\/+$/, ""),
     // Alerta de falhas (ver alerts.js): telefone de quem cuida do Combinado, só dígitos (ex.: 5521999999999).
     alertPhone: (process.env.ALERT_PHONE || "").replace(/\D/g, ""),
     // Opcional: template aprovado na Meta, com 1 variável no corpo, para quando o texto livre não chegar (fora das 24h).

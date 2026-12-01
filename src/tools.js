@@ -51,7 +51,19 @@ async function findMine(client, telefone, codigo) {
 function buildTools(client, telefone, ctx) {
   // ctx: objeto mutável só desta conversa, usado para lembrar o último lembrete
   // respondido (confirmar_presenca sem código) e para acionar alertas ao dono.
+  const tabela = client.images && client.images.tabela
+    ? [{
+        name: "enviar_tabela_precos",
+        description: "Envia ao cliente a imagem oficial da tabela de serviços e preços da barbearia. Use quando o cliente pedir a tabela, os preços, 'quanto custa' ou a lista de serviços. Depois de chamar, escreva no máximo uma frase curta (ex.: 'Te mandei a tabela. Quer marcar um horário?'); não repita a lista de preços em texto.",
+        parameters: { type: "object", properties: {} },
+        async execute() {
+          const ok = ctx.enviarTabela ? await ctx.enviarTabela() : false;
+          return ok ? { ok: true, aviso: "Imagem enviada ao cliente." } : { ok: false, aviso: "Não consegui enviar a imagem. Passe os preços em texto." };
+        },
+      }]
+    : [];
   return [
+    ...tabela,
     {
       name: "mostrar_opcoes_servico",
       description: "Envia ao cliente os serviços disponíveis como botões, pra ele escolher tocando em vez de digitar. Use isso quando ainda não souber qual serviço o cliente quer, em vez de perguntar por texto. Depois de chamar esta ferramenta, não escreva mais nada: deixe a resposta final vazia, porque a pergunta já foi enviada nos botões.",
