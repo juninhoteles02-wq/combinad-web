@@ -197,6 +197,8 @@ async function handleClientMessage(client, from, text) {
       return enviou;
     },
     enviarOpcoesServico: async (intro) => {
+      // Sem texto de abertura próprio e com tabela em imagem: manda a tabela junto dos botões (ex.: "Oi").
+      if (!intro && client.images && client.images.tabela && (await ctx.enviarTabela())) return;
       const marca = (client.emoji && client.emoji.marca) || "💈";
       const linhas = Object.entries(client.services).map(([nome, s]) => `${nome} - R$ ${s.price}`).join("\n");
       await wa.sendButtons(
