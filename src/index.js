@@ -140,13 +140,21 @@ async function handleClientMessage(client, from, text) {
     );
     if (ok) return;
   }
-  // O cliente tocou num botão/lista de serviço: o texto chega só como "Corte + Barba", sem contexto.
-  // Reescreve como pedido claro, para a IA seguir para o dia e o horário em vez de perguntar o serviço de novo.
+  // O cliente tocou num botão/lista de serviço: o texto chega só como "Corte + Barba". Já sabemos a
+  // resposta (qual serviço), então o código segue sozinho para o dia e o horário, sem passar pela IA
+  // (mais rápido e sem perguntar o serviço de novo). O histórico guarda os dois lados para a IA continuar.
   const servicoEscolhido = nomeDeServico(text, client.services);
-  convo.history.push({
-    role: "user",
-    content: servicoEscolhido ? `Quero marcar ${servicoEscolhido}. (Já escolhi o serviço; agora pergunte só o dia e o horário que prefiro.)` : text,
-  });
+  if (servicoEscolhido) {
+    const marca = (client.emoji && client.emoji.marca) || "💈";
+    const sv = client.services[servicoEscolhido];
+    const resposta = `Show! ${servicoEscolhido} (R$ ${sv.price}). Pra qual dia e horário você quer? ${marca}`;
+    convo.history.push({ role: "user", content: `Quero marcar ${servicoEscolhido}.` });
+    convo.history.push({ role: "assistant", content: resposta });
+    gcal.salvarHistorico(client.calendarId, from, convo.history).catch((err) => console.error("Não consegui salvar o histórico:", err.message));
+    await wa.sendText(client.phoneNumberId, from, resposta);
+    return;
+  }
+  convo.history.push({ role: "user", content: text });
 
   // Google (agenda do cliente e horários especiais) em paralelo: menos espera antes de a IA responder.
   const especiaisPromise = gcal.listarHorariosEspeciais(client.calendarId).catch((e) => {
