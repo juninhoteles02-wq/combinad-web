@@ -70,3 +70,45 @@ console.log("botoes-test OK");
     console.log("OK: botões com imagem no topo");
   } finally { global.fetch = fetchOriginal; }
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// ---- "Outros serviços": 3 botões + lista ----
+(async () => {
+  await new Promise((r) => setTimeout(r, 300)); // espera o bloco anterior terminar (os dois trocam o fetch global)
+  const assert = require("assert");
+  const { opcoesServico, eOutrosServicos } = require("../src/botoes");
+  const { CLIENTS } = require("../src/config");
+  const { buildTools } = require("../src/tools");
+  const elias = CLIENTS.find((c) => c.id === "elias") || CLIENTS[0];
+  const o = opcoesServico(elias);
+  assert.strictEqual(o.botoes.length, 3, "WhatsApp aceita no máximo 3 botões");
+  assert.deepStrictEqual(o.botoes.map((b) => b.title), ["Corte", "Corte + Barba", "Outros serviços"]);
+  assert.deepStrictEqual(o.restantes, ["Barba", "Corte simples", "Acabamentos"]);
+  assert.ok(eOutrosServicos("Outros serviços") && eOutrosServicos("outros servicos") && !eOutrosServicos("Corte"));
+  // com até 3 serviços, sem "Outros"
+  const pequeno = { services: { A: { min: 30, price: 1 }, B: { min: 30, price: 2 } } };
+  assert.deepStrictEqual(opcoesServico(pequeno).botoes.map((b) => b.title), ["A", "B"]);
+  assert.deepStrictEqual(opcoesServico(pequeno).restantes, []);
+  // nomes próprios não viram "Corte"
+  const { normServico } = require("../src/tools");
+  if (normServico) {
+    assert.strictEqual(normServico(elias, "Corte simples"), "Corte simples");
+    assert.strictEqual(normServico(elias, "Acabamentos"), "Acabamentos");
+    assert.strictEqual(normServico(elias, "corte"), "Corte");
+    assert.strictEqual(normServico(elias, "corte e barba"), "Corte + Barba");
+    assert.strictEqual(normServico(elias, "barba"), "Barba");
+  }
+  // sendList: payload e leitura da resposta
+  const { env } = require("../src/config");
+  const wa = require("../src/whatsapp");
+  env.whatsappToken = "token-falso";
+  const f0 = global.fetch; let corpo;
+  global.fetch = async (u, op) => { corpo = JSON.parse(op.body); return { ok: true, status: 200, text: async () => "" }; };
+  try {
+    await wa.sendList("PN", "5521999990000", "Escolha", "Ver serviços", [{ id: "Barba", title: "Barba", description: "R$ 25 · 30 min" }]);
+    assert.strictEqual(corpo.interactive.type, "list");
+    assert.strictEqual(corpo.interactive.action.sections[0].rows[0].description, "R$ 25 · 30 min");
+  } finally { global.fetch = f0; }
+  const msgs = wa.parseIncoming({ entry: [{ changes: [{ value: { metadata: { phone_number_id: "PN" }, messages: [{ from: "5521", id: "w1", type: "interactive", interactive: { type: "list_reply", list_reply: { id: "Barba", title: "Barba" } } }] } }] }] });
+  assert.strictEqual(msgs[0].text, "Barba");
+  console.log("OK: Outros serviços (3 botões + lista)");
+})().catch((e) => { console.error(e); process.exit(1); });

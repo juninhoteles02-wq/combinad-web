@@ -16,4 +16,20 @@ function ePerguntaDeServico(texto, services) {
   return perguntaDireta || (t.includes("servico") && nomes >= 2) || nomes >= 3;
 }
 
-module.exports = { ePerguntaDeServico };
+const OUTROS = "Outros serviços";
+
+// Botões de serviço (máximo 3 no WhatsApp). Com mais de 3 serviços, os "principais" viram botões
+// e o terceiro botão é "Outros serviços", que abre uma lista com o resto.
+function opcoesServico(client) {
+  const nomes = Object.keys(client.services);
+  if (nomes.length <= 3) return { botoes: nomes.map((n) => ({ id: n, title: n })), restantes: [] };
+  const principais = (client.principais || nomes).filter((n) => nomes.includes(n)).slice(0, 2);
+  const restantes = nomes.filter((n) => !principais.includes(n));
+  return { botoes: [...principais.map((n) => ({ id: n, title: n })), { id: "outros", title: OUTROS }], restantes };
+}
+
+function eOutrosServicos(texto) {
+  return semAcento(texto) === semAcento(OUTROS);
+}
+
+module.exports = { ePerguntaDeServico, opcoesServico, eOutrosServicos, OUTROS };

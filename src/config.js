@@ -27,7 +27,11 @@ const CLIENTS = [
       "Corte": { min: 30, price: 35 },
       "Barba": { min: 30, price: 25 },
       "Corte + Barba": { min: 60, price: 55 },
+      "Corte simples": { min: 30, price: 30 },
+      "Acabamentos": { min: 30, price: 15 },
     },
+    // Serviços que aparecem como botões; os demais ficam em "Outros serviços" (o WhatsApp só aceita 3 botões).
+    principais: ["Corte", "Corte + Barba"],
     // Imagens que o assistente pode mandar (arquivos da pasta media/, servidos em /midia).
     images: { tabela: "tabela-don-correia.jpg" },
     // openDay/closeDay: 0=domingo .. 6=sábado

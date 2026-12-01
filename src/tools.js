@@ -18,6 +18,10 @@ function needServico(client, servico) {
 function normServico(client, s) {
   s = String(s || "").toLowerCase();
   const opts = Object.keys(client.services);
+  const exato = opts.find((o) => o.toLowerCase() === s.trim());
+  if (exato) return exato; // "Corte simples" e "Acabamentos" têm nome próprio: não confundir com "Corte"
+  if (/acabament/.test(s)) return opts.find((o) => /acabament/i.test(o)) || null;
+  if (s.includes("simples")) return opts.find((o) => /simples/i.test(o)) || null;
   if (s.includes("corte") && s.includes("barba")) return opts.find((o) => o.toLowerCase().includes("corte") && o.toLowerCase().includes("barba"));
   if (s.includes("barba")) return opts.find((o) => o.toLowerCase() === "barba") || opts.find((o) => o.toLowerCase().includes("barba"));
   if (s.includes("corte")) return opts.find((o) => o.toLowerCase() === "corte") || opts.find((o) => o.toLowerCase().includes("corte"));

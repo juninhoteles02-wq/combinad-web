@@ -14,7 +14,7 @@ const alerts = require("./alerts");
 const metricas = require("./metricas");
 const fin = require("./financeiro");
 const { paginaCadastro } = require("./admin");
-const { ePerguntaDeServico } = require("./botoes");
+const { ePerguntaDeServico, opcoesServico, eOutrosServicos } = require("./botoes");
 require("./reminders"); // agenda o lembrete da véspera (node-cron)
 
 const app = express();
@@ -127,6 +127,19 @@ async function handleClientMessage(client, from, text) {
     }
   }
   convo.history = limparHistorico(convo.history);
+
+  // O cliente tocou em "Outros serviços": abre a lista com o resto, sem passar pela IA.
+  const { restantes } = opcoesServico(client);
+  if (eOutrosServicos(text) && restantes.length) {
+    const ok = await wa.sendList(
+      client.phoneNumberId,
+      from,
+      "Escolha o serviço:",
+      "Ver serviços",
+      restantes.map((n) => ({ id: n, title: n, description: `R$ ${client.services[n].price} · ${client.services[n].min} min` }))
+    );
+    if (ok) return;
+  }
   convo.history.push({ role: "user", content: text });
 
   const upcoming = await gcal.listUpcomingForPhone(client.calendarId, from);
@@ -155,7 +168,7 @@ async function handleClientMessage(client, from, text) {
         client.phoneNumberId,
         from,
         `Tabela de serviços ${client.displayName}. Quer marcar um horário? Escolha o serviço: ${marca}`,
-        Object.keys(client.services).map((nome) => ({ id: nome, title: nome })),
+        opcoesServico(client).botoes,
         link
       );
       if (ok) { botoesEnviados = true; return true; }
@@ -171,7 +184,7 @@ async function handleClientMessage(client, from, text) {
         client.phoneNumberId,
         from,
         intro ? `${intro} ${marca}` : `Qual serviço você quer? ${marca}\n\n${linhas}`,
-        Object.keys(client.services).map((nome) => ({ id: nome, title: nome }))
+        opcoesServico(client).botoes
       );
       botoesEnviados = true;
     },

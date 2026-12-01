@@ -88,6 +88,37 @@ async function sendButtons(phoneNumberId, to, bodyText, buttons, imagemLink) {
   );
 }
 
+// Lista de opções (até 10 linhas): o cliente toca no botão, abre a lista e escolhe.
+// rows: [{ id, title (até 24 caracteres), description (até 72) }]
+async function sendList(phoneNumberId, to, bodyText, botao, rows) {
+  return postMessage(
+    phoneNumberId,
+    {
+      to,
+      body: {
+        type: "interactive",
+        interactive: {
+          type: "list",
+          body: { text: bodyText },
+          action: {
+            button: String(botao).slice(0, 20),
+            sections: [{
+              title: "Serviços",
+              rows: rows.slice(0, 10).map((r) => ({
+                id: String(r.id).slice(0, 200),
+                title: String(r.title).slice(0, 24),
+                ...(r.description ? { description: String(r.description).slice(0, 72) } : {}),
+              })),
+            }],
+          },
+        },
+      },
+    },
+    "lista",
+    to
+  );
+}
+
 // Tipos de mensagem que recebemos mas não conseguimos "ler" (não é texto).
 // Mapeados pro nome em português usado na resposta automática.
 const TIPOS_NAO_SUPORTADOS = {
@@ -118,6 +149,8 @@ function parseIncoming(body) {
           out.push({ phoneNumberId, from: m.from, text: m.button.text, waMessageId: m.id });
         } else if (m.interactive && m.interactive.button_reply) {
           out.push({ phoneNumberId, from: m.from, text: m.interactive.button_reply.title, waMessageId: m.id });
+        } else if (m.interactive && m.interactive.list_reply) {
+          out.push({ phoneNumberId, from: m.from, text: m.interactive.list_reply.title, waMessageId: m.id });
         } else if (TIPOS_NAO_SUPORTADOS[m.type]) {
           out.push({ phoneNumberId, from: m.from, text: null, unsupported: TIPOS_NAO_SUPORTADOS[m.type], waMessageId: m.id });
         }
@@ -127,4 +160,4 @@ function parseIncoming(body) {
   return out;
 }
 
-module.exports = { sendText, sendTemplate, sendImage, sendButtons, parseIncoming };
+module.exports = { sendText, sendTemplate, sendImage, sendButtons, sendList, parseIncoming };
