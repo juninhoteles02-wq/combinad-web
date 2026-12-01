@@ -61,7 +61,9 @@ async function sendImage(phoneNumberId, to, link, caption) {
 
 // Envia até 3 botões de resposta rápida (o cliente toca, não precisa digitar).
 // buttons: [{ id, title }], title com no máximo 20 caracteres (limite da Meta).
-async function sendButtons(phoneNumberId, to, bodyText, buttons) {
+// imagemLink (opcional): mostra a imagem no topo da própria mensagem de botões, então imagem e botões
+// chegam juntos e na ordem certa (enviar a imagem à parte pode chegar depois dos botões).
+async function sendButtons(phoneNumberId, to, bodyText, buttons, imagemLink) {
   return postMessage(
     phoneNumberId,
     {
@@ -70,6 +72,7 @@ async function sendButtons(phoneNumberId, to, bodyText, buttons) {
         type: "interactive",
         interactive: {
           type: "button",
+          ...(imagemLink ? { header: { type: "image", image: { link: imagemLink } } } : {}),
           body: { text: bodyText },
           action: {
             buttons: buttons.slice(0, 3).map((b) => ({

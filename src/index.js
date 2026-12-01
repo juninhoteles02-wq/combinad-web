@@ -148,8 +148,19 @@ async function handleClientMessage(client, from, text) {
     enviarTabela: async () => {
       const arquivo = client.images && client.images.tabela;
       if (!arquivo) return false;
-      const enviou = await wa.sendImage(client.phoneNumberId, from, `${env.publicUrl}/midia/${encodeURIComponent(arquivo)}`, `Tabela de serviços ${client.displayName}`);
-      // Logo depois da tabela vêm os botões de serviço, para o cliente tocar em vez de digitar.
+      const link = `${env.publicUrl}/midia/${encodeURIComponent(arquivo)}`;
+      const marca = (client.emoji && client.emoji.marca) || "💈";
+      // Imagem + botões na MESMA mensagem: a ordem não inverte e o cliente só toca no serviço.
+      const ok = await wa.sendButtons(
+        client.phoneNumberId,
+        from,
+        `Tabela de serviços ${client.displayName}. Quer marcar um horário? Escolha o serviço: ${marca}`,
+        Object.keys(client.services).map((nome) => ({ id: nome, title: nome })),
+        link
+      );
+      if (ok) { botoesEnviados = true; return true; }
+      // Plano B: imagem sozinha e, em seguida, os botões.
+      const enviou = await wa.sendImage(client.phoneNumberId, from, link, `Tabela de serviços ${client.displayName}`);
       if (enviou) await ctx.enviarOpcoesServico("Quer marcar um horário? Escolha o serviço:");
       return enviou;
     },

@@ -51,3 +51,22 @@ console.log("botoes-test OK");
   assert.deepStrictEqual(h.map((m) => m.content), ["oi", "Posso ajudar?"]);
   console.log("OK: marcador interno fora do histórico e das respostas");
 })();
+
+// ---- botões com a imagem no topo (mesma mensagem) ----
+(async () => {
+  const assert = require("assert");
+  const { env } = require("../src/config");
+  const wa = require("../src/whatsapp");
+  env.whatsappToken = "token-falso";
+  const fetchOriginal = global.fetch;
+  let corpo = null;
+  global.fetch = async (url, opts) => { corpo = JSON.parse(opts.body); return { ok: true, status: 200, text: async () => "" }; };
+  try {
+    assert.strictEqual(await wa.sendButtons("PN", "5521999990000", "Escolha", [{ id: "Corte", title: "Corte" }], "https://x.test/midia/t.jpg"), true);
+    assert.deepStrictEqual(corpo.interactive.header, { type: "image", image: { link: "https://x.test/midia/t.jpg" } });
+    assert.strictEqual(corpo.interactive.action.buttons.length, 1);
+    await wa.sendButtons("PN", "5521999990000", "Escolha", [{ id: "Corte", title: "Corte" }]);
+    assert.strictEqual(corpo.interactive.header, undefined, "sem imagem, sem header");
+    console.log("OK: botões com imagem no topo");
+  } finally { global.fetch = fetchOriginal; }
+})().catch((e) => { console.error(e); process.exit(1); });
