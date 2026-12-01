@@ -17,11 +17,19 @@ function toOpenAiTools(tools) {
   }));
 }
 
+// Texto que só promete fazer algo ("vou verificar", "um momento") em vez de responder.
+function ehAnuncio(texto) {
+  const t = String(texto || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return t.length > 0 && t.length < 200 && /(vou (verificar|consultar|checar|ver|conferir|buscar)|um (momento|instante)|so um (momento|instante)|aguard[ea]|ja (volto|retorno|te respondo|confirmo))/.test(t);
+}
+
 // history: [{role: "user"|"assistant", content: "..."}]  (sem o system prompt)
 // tools: array vindo de buildTools()/buildOwnerTools(), cada um com .execute(args)
 async function runConversation({ systemPrompt, history, tools, maxRounds = 6 }) {
   const toolByName = new Map(tools.map((t) => [t.name, t]));
   const messages = [{ role: "system", content: systemPrompt }, ...history];
+  let empurrada = false;
+  const descartaveis = [];
 
   for (let round = 0; round < maxRounds; round++) {
     const res = await client.chat.completions.create({
@@ -33,7 +41,17 @@ async function runConversation({ systemPrompt, history, tools, maxRounds = 6 }) 
     messages.push(msg);
 
     if (!msg.tool_calls || msg.tool_calls.length === 0) {
-      return { text: (msg.content || "").trim(), messages: messages.slice(1) };
+      const texto = (msg.content || "").trim();
+      // A IA às vezes "anuncia" ("vou verificar, um momento") e para, sem chamar a ferramenta.
+      // Uma vez por conversa, manda ela fazer de verdade; o aviso e a bronca não ficam no histórico.
+      if (!empurrada && ehAnuncio(texto) && round < maxRounds - 1) {
+        empurrada = true;
+        const nota = { role: "user", content: "[sistema] Não avise que vai fazer: faça agora usando as ferramentas e responda ao cliente já com o resultado." };
+        descartaveis.push(msg, nota);
+        messages.push(nota);
+        continue;
+      }
+      return { text: texto, messages: messages.slice(1).filter((m) => !descartaveis.includes(m)) };
     }
 
     for (const call of msg.tool_calls) {
@@ -60,4 +78,4 @@ async function runConversation({ systemPrompt, history, tools, maxRounds = 6 }) 
   return { text: "Desculpa, não consegui terminar agora. Pode repetir sua última mensagem?", messages: messages.slice(1) };
 }
 
-module.exports = { runConversation };
+module.exports = { runConversation, ehAnuncio };

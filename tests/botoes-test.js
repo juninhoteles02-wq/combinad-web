@@ -136,3 +136,14 @@ console.log("botoes-test OK");
   assert.ok(!jaDisseOServico("Oi"));
   console.log("OK: pedido com serviço dispensa tabela e botões");
 })();
+
+// ---- IA que só "anuncia" em vez de agir ----
+(() => {
+  const assert = require("assert");
+  const { ehAnuncio } = require("../src/ai");
+  assert.ok(ehAnuncio("Vou verificar se tem horário disponível hoje às 16h para Corte + Barba. Um momento."));
+  assert.ok(ehAnuncio("Só um instante, já te respondo!"));
+  assert.ok(!ehAnuncio("Hoje às 16h está livre. Posso marcar?"));
+  assert.ok(!ehAnuncio("Agendamento confirmado para Corte + Barba, terça às 17h."));
+  console.log("OK: anúncio sem ação é detectado");
+})();
