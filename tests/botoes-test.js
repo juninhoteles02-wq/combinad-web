@@ -112,3 +112,14 @@ console.log("botoes-test OK");
   assert.strictEqual(msgs[0].text, "Barba");
   console.log("OK: Outros serviços (3 botões + lista)");
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// ---- toque em botão de serviço vira pedido claro ----
+(() => {
+  const assert = require("assert");
+  const { nomeDeServico } = require("../src/botoes");
+  const sv = { Corte: {}, "Corte + Barba": {}, Acabamentos: {} };
+  assert.strictEqual(nomeDeServico("Corte + Barba", sv), "Corte + Barba");
+  assert.strictEqual(nomeDeServico("acabamentos", sv), "Acabamentos");
+  assert.strictEqual(nomeDeServico("quero um corte amanhã", sv), null);
+  console.log("OK: toque no botão de serviço é reconhecido");
+})();

@@ -14,7 +14,7 @@ const alerts = require("./alerts");
 const metricas = require("./metricas");
 const fin = require("./financeiro");
 const { paginaCadastro } = require("./admin");
-const { ePerguntaDeServico, opcoesServico, eOutrosServicos } = require("./botoes");
+const { ePerguntaDeServico, opcoesServico, eOutrosServicos, nomeDeServico } = require("./botoes");
 require("./reminders"); // agenda o lembrete da véspera (node-cron)
 
 const app = express();
@@ -140,8 +140,19 @@ async function handleClientMessage(client, from, text) {
     );
     if (ok) return;
   }
-  convo.history.push({ role: "user", content: text });
+  // O cliente tocou num botão/lista de serviço: o texto chega só como "Corte + Barba", sem contexto.
+  // Reescreve como pedido claro, para a IA seguir para o dia e o horário em vez de perguntar o serviço de novo.
+  const servicoEscolhido = nomeDeServico(text, client.services);
+  convo.history.push({
+    role: "user",
+    content: servicoEscolhido ? `Quero marcar ${servicoEscolhido}. (Já escolhi o serviço; agora pergunte só o dia e o horário que prefiro.)` : text,
+  });
 
+  // Google (agenda do cliente e horários especiais) em paralelo: menos espera antes de a IA responder.
+  const especiaisPromise = gcal.listarHorariosEspeciais(client.calendarId).catch((e) => {
+    console.error("Não consegui ler horários especiais:", e.message);
+    return {};
+  });
   const upcoming = await gcal.listUpcomingForPhone(client.calendarId, from);
   const agendaTexto = upcoming
     .map((e) => `${e.id}: ${e.servico} com ${e.barbeiro}, ${sched.WEEK[sched.fromIso(e.raw.start.dateTime.slice(0, 10)).getDay()]} ${sched.br(e.raw.start.dateTime.slice(0, 10))} às ${e.hora} (${e.situacao})`)
@@ -190,8 +201,7 @@ async function handleClientMessage(client, from, text) {
     },
   };
   const tools = buildTools(client, from, ctx);
-  let especiais = {};
-  try { especiais = await gcal.listarHorariosEspeciais(client.calendarId); } catch (e) { console.error("Não consegui ler horários especiais:", e.message); }
+  const especiais = await especiaisPromise;
   const systemPrompt = clientRules(client, from, agendaTexto, lembreteId, nomeSalvo, especiais);
 
   const { text: reply, messages } = await ai.runConversation({

@@ -32,4 +32,10 @@ function eOutrosServicos(texto) {
   return semAcento(texto) === semAcento(OUTROS);
 }
 
-module.exports = { ePerguntaDeServico, opcoesServico, eOutrosServicos, OUTROS };
+// Nome exato do serviço quando o texto é só isso (toque num botão ou item da lista); senão null.
+function nomeDeServico(texto, services) {
+  const t = semAcento(texto).trim();
+  return Object.keys(services || {}).find((n) => semAcento(n) === t) || null;
+}
+
+module.exports = { ePerguntaDeServico, opcoesServico, eOutrosServicos, nomeDeServico, OUTROS };
