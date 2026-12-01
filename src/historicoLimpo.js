@@ -6,7 +6,10 @@ function ehMarcadorInterno(texto) {
   return t.length > 0 && t.length < 120 && /^\(.*\)$/s.test(t) && /bot[õo]es|enviad|ferramenta/i.test(t);
 }
 function limparHistorico(history) {
-  return (history || []).filter((m) => !(m.role === "assistant" && ehMarcadorInterno(m.content)));
+  return (history || [])
+    .filter((m) => (m.role === "user" || m.role === "assistant") && !m.tool_calls && typeof m.content === "string" && m.content.length > 0)
+    .filter((m) => !(m.role === "assistant" && ehMarcadorInterno(m.content)))
+    .map((m) => ({ role: m.role, content: m.content })); // tira restos de chamadas de ferramenta que a OpenAI recusaria
 }
 
 module.exports = { ehMarcadorInterno, limparHistorico };

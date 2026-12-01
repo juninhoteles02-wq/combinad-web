@@ -307,8 +307,12 @@ async function processOwnerText(client, from, text) {
 // as chamadas de ferramenta em si não precisam ser lembradas de uma mensagem
 // para a outra, só o que foi dito.
 function trimHistory(messages) {
+  // Só texto puro de cliente e assistente. Mensagem do assistente que veio junto com chamada de ferramenta
+  // (o modelo às vezes escreve texto e chama a ferramenta) fica de fora: sem as respostas da ferramenta
+  // a OpenAI recusa o histórico ("tool_calls must be followed by tool messages").
   return messages
-    .filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.length > 0)
+    .filter((m) => (m.role === "user" || m.role === "assistant") && !m.tool_calls && typeof m.content === "string" && m.content.length > 0)
+    .map((m) => ({ role: m.role, content: m.content }))
     .slice(-16);
 }
 

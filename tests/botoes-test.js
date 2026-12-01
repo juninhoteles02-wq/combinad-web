@@ -147,3 +147,18 @@ console.log("botoes-test OK");
   assert.ok(!ehAnuncio("Agendamento confirmado para Corte + Barba, terça às 17h."));
   console.log("OK: anúncio sem ação é detectado");
 })();
+
+// ---- histórico nunca carrega tool_calls ----
+(() => {
+  const assert = require("assert");
+  const { limparHistorico } = require("../src/historicoLimpo");
+  const sujo = [
+    { role: "user", content: "oi" },
+    { role: "assistant", content: "Vou ver", tool_calls: [{ id: "x" }] },
+    { role: "tool", tool_call_id: "x", content: "{}" },
+    { role: "assistant", content: "Pronto" },
+  ];
+  const limpo = limparHistorico(sujo);
+  assert.deepStrictEqual(limpo, [{ role: "user", content: "oi" }, { role: "assistant", content: "Pronto" }]);
+  console.log("OK: histórico sem restos de ferramenta");
+})();
