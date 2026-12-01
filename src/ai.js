@@ -52,6 +52,8 @@ async function runConversation({ systemPrompt, history, tools, maxRounds = 6 }) 
           if (alerts.ehErroDeInfra(err)) alerts.notify(`ferramenta ${call.function.name}`, { erro: err });
         }
       }
+      // Registro curto de cada decisão da IA (sem telefone), para entender depois "por que ele respondeu isso".
+      console.log(`[IA] ${call.function.name} ${String(call.function.arguments || "").slice(0, 200)} -> ${JSON.stringify(result).slice(0, 400)}`);
       messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
     }
   }
