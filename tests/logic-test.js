@@ -62,6 +62,7 @@ gcal.setSituacao = async (calendarId, eventId, situacao) => { const ev = events.
 gcal.cancelEvent = async (calendarId, eventId) => { events = events.filter((e) => e.id !== eventId); return { ok: true }; };
 
 gcal.nomeConhecido = async () => null;
+gcal.listarHorariosEspeciais = async () => ({});
 gcal.salvarNomeCliente = async () => ({ ok: true });
 gcal.salvarFechamentoDia = async () => ({ ok: true });
 gcal.buscarFechamentoDia = async () => null;

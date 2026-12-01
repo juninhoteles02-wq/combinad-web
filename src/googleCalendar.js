@@ -388,7 +388,56 @@ async function cancelEvent(calendarId, eventId) {
   return { ok: true };
 }
 
+// ---------- horário especial de um dia (dono avisa: "hoje só até as 17h") ----------
+// Um evento oculto por dia (datado em 2020, como os outros registros internos), com
+// tipo=horario_dia e dia=AAAA-MM-DD. O assistente consulta isso antes de oferecer horários.
+const HORARIO_DATA = "2020-01-05";
+
+async function listarHorariosEspeciais(calendarId) {
+  const calendar = await getCalendarClient();
+  const res = await calendar.events.list({ calendarId, privateExtendedProperty: ["tipo=horario_dia"], maxResults: 100, showDeleted: false });
+  const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+  const mapa = {};
+  (res.data.items || []).forEach((ev) => {
+    const p = (ev.extendedProperties && ev.extendedProperties.private) || {};
+    if (!p.dia || p.dia < hoje) return; // dias passados não valem mais
+    mapa[p.dia] = { id: ev.id, abre: p.abre || "", fecha: p.fecha || "", fechado: p.fechado === "1", motivo: p.motivo || "" };
+  });
+  return mapa;
+}
+
+async function salvarHorarioEspecial(calendarId, dateISO, { abre = "", fecha = "", fechado = false, motivo = "" }) {
+  const calendar = await getCalendarClient();
+  const atual = (await listarHorariosEspeciais(calendarId))[dateISO];
+  const priv = { tipo: "horario_dia", dia: dateISO, abre, fecha, fechado: fechado ? "1" : "0", motivo: String(motivo).slice(0, 200), atualizadoEm: new Date().toISOString() };
+  if (atual) {
+    await calendar.events.patch({ calendarId, eventId: atual.id, requestBody: { extendedProperties: { private: priv } } });
+    return;
+  }
+  await calendar.events.insert({
+    calendarId,
+    requestBody: {
+      summary: `Horário especial ${dateISO} (Combinado)`,
+      description: "Registro interno do Combinado, não é um agendamento.",
+      start: { date: HORARIO_DATA }, end: { date: "2020-01-06" },
+      transparency: "transparent", visibility: "private",
+      extendedProperties: { private: priv },
+    },
+  });
+}
+
+async function removerHorarioEspecial(calendarId, dateISO) {
+  const calendar = await getCalendarClient();
+  const atual = (await listarHorariosEspeciais(calendarId))[dateISO];
+  if (!atual) return false;
+  await calendar.events.delete({ calendarId, eventId: atual.id });
+  return true;
+}
+
 module.exports = {
+  listarHorariosEspeciais,
+  salvarHorarioEspecial,
+  removerHorarioEspecial,
   listEvents,
   listEventsAll,
   listEventsForDay,

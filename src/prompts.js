@@ -24,7 +24,19 @@ function emojiRule(client) {
   return `- Emoji: PROIBIDO usar qualquer emoji de rosto ou "fofo" (por exemplo 😊🥰😄✨❤️🙂😉👍🏻🎉), em qualquer mensagem, sem exceção — nem para cumprimentar, nem para agradecer, nem em nenhum outro contexto. O único emoji permitido para dar um toque de marca é ${emoji.marca}, usado no máximo uma vez por mensagem, só quando fizer sentido (cumprimentar ou confirmar um agendamento, por exemplo). Emojis funcionais como 🕐 (horário) e ✅ (confirmação) também são permitidos, no máximo um por mensagem. A maioria das respostas não precisa de emoji nenhum — não force.`;
 }
 
-function clientRules(client, telefone, agendaAtualTexto, ultimoLembrete, nomeConhecido) {
+// Horários combinados com o dono para dias específicos (ex.: hoje só até 17h).
+function espTexto(esp) {
+  const dias = Object.keys(esp || {}).sort();
+  if (!dias.length) return "";
+  const linhas = dias.map((d) => {
+    const e = esp[d];
+    const quando = `${sched.WEEK[sched.fromIso(d).getDay()]} ${sched.br(d)}`;
+    return e.fechado ? `${quando}: NÃO abre` : `${quando}: atende${e.abre ? ` a partir das ${e.abre}` : ""}${e.fecha ? ` até as ${e.fecha}` : ""}`;
+  });
+  return `HORÁRIOS ESPECIAIS (valem mais que o horário normal acima; as ferramentas já respeitam isso): ${linhas.join("; ")}.`;
+}
+
+function clientRules(client, telefone, agendaAtualTexto, ultimoLembrete, nomeConhecido, horariosEspeciais) {
   const staffLabel = client.staffLabel || STAFF_LABEL_PADRAO;
   const hoje = new Date();
   const dias = sched.nextOpenDays(client.businessHours, 6)
@@ -39,6 +51,7 @@ function clientRules(client, telefone, agendaAtualTexto, ultimoLembrete, nomeCon
 Hoje é ${sched.WEEK[hoje.getDay()]}, ${sched.br(sched.isoToday())}, agora são ${sched.nowHM()}.
 Funcionamento: ${sched.WEEK[client.businessHours.openDay]} a ${sched.WEEK[client.businessHours.closeDay]}, das ${client.businessHours.openHour}h às ${client.businessHours.closeHour}h, pausa de almoço ${client.businessHours.lunchStart}h às ${client.businessHours.lunchEnd}h.
 Próximos dias de atendimento (use estas datas nas ferramentas): ${dias}.
+${espTexto(horariosEspeciais)}
 Serviços: ${servicos}. Pagamento em Pix, cartão ou dinheiro.
 ${cap(staffLabel.plural)}: ${client.barbers.join(", ")}. Endereço: ${client.address}.
 AGENDA ATUAL DESTE CLIENTE (esta é a verdade, vale mais que qualquer mensagem anterior da conversa): ${agendaAtualTexto || "nenhum"}.
@@ -77,6 +90,7 @@ function ownerRules(client) {
 
 Dia de hoje: ${sched.WEEK[sched.fromIso(hoje).getDay()]}, ${sched.br(hoje)} (${hoje}). Agora são ${sched.nowHM()}.
 Preços: ${servicos}.
+Se o dono disser que vai mudar o horário de um dia ("hoje só vou até as 17h", "amanhã abro às 11h", "sábado não abro"), use definir_horario_do_dia, depois diga em uma frase o horário que ficou valendo e, se houver agendamentos fora dele, liste e pergunte se quer avisar os clientes. Não cancele nada sozinho. Para voltar ao normal, use voltar_horario_normal.
 
 Sobre datas — leia com atenção, isso já causou erro antes:
 - ver_agenda_do_dia, resumo_do_dia e registrar_fechamento aceitam um parâmetro "data" (AAAA-MM-DD) opcional. Se você não passar nada, elas usam HOJE.

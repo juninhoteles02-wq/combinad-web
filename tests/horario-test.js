@@ -1,0 +1,86 @@
+// Horário especial do dia: o dono diz "hoje só até as 17h" e o assistente respeita.
+process.env.ELIAS_PHONE_NUMBER_ID = "PN";
+process.env.ELIAS_CALENDAR_ID = "cal";
+const assert = require("assert");
+const { getClientById } = require("../src/config");
+const sched = require("../src/scheduling");
+const gcal = require("../src/googleCalendar");
+const { buildTools } = require("../src/tools");
+const { buildOwnerTools } = require("../src/ownerTools");
+const { clientRules } = require("../src/prompts");
+
+const client = getClientById("elias");
+const futuro = (dow) => { const d = new Date(); d.setDate(d.getDate() + 7); while (d.getDay() !== dow) d.setDate(d.getDate() + 1); return sched.isoFromDate ? sched.isoFromDate(d) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const terca = futuro(2), quarta = futuro(3);
+
+// ---- regras puras ----
+const base = client.businessHours;
+const ate17 = sched.horasDoDia(base, { fecha: "17:00" });
+const grade = sched.timesOfDay(ate17);
+assert.strictEqual(grade[0], "09:00");
+assert.strictEqual(grade[grade.length - 1], "16:30");
+assert.strictEqual(sched.timesOfDay(sched.horasDoDia(base, { abre: "11:30" }))[0], "11:30");
+assert.deepStrictEqual(sched.timesOfDay(sched.horasDoDia(base, { fechado: true })), []);
+assert.strictEqual(sched.horasDoDia(base, undefined), base);
+assert.strictEqual(sched.timesOfDay(base).pop(), "18:30", "horário normal não muda");
+assert(!sched.canFit(terca, "Elias", "17:00", 30, ate17, [], null, client.services), "17:00 já passou do fechamento");
+assert(sched.canFit(terca, "Elias", "16:30", 30, ate17, [], null, client.services));
+assert(!sched.canFit(terca, "Elias", "16:30", 60, ate17, [], null, client.services), "60 min estoura o fechamento");
+console.log("OK: regras do horário especial");
+
+(async () => {
+  // ---- calendário simulado ----
+  let especiais = {};
+  let eventos = [];
+  gcal.listarHorariosEspeciais = async () => especiais;
+  gcal.salvarHorarioEspecial = async (cal, dia, d) => { especiais[dia] = { ...d }; };
+  gcal.removerHorarioEspecial = async (cal, dia) => { const t = !!especiais[dia]; delete especiais[dia]; return t; };
+  gcal.listEventsForDay = async () => eventos;
+
+  const owner = buildOwnerTools(client);
+  const definir = owner.find((t) => t.name === "definir_horario_do_dia");
+  assert.ok(definir && owner.find((t) => t.name === "voltar_horario_normal") && owner.find((t) => t.name === "ver_horarios_especiais"));
+
+  // agendamento já marcado para as 17:30: continua, mas é avisado
+  eventos = [{ id: "e1", hora: "17:30", cliente: "Paulo", servico: "Corte", situacao: "agendado", origem: "assistente" }];
+  const r = await definir.execute({ data: terca, fecha: "17:00" });
+  assert.strictEqual(r.ok, true);
+  assert.strictEqual(r.horario, "09:00 às 17:00");
+  assert.deepStrictEqual(r.agendamentos_fora_do_novo_horario, [{ hora: "17:30", cliente: "Paulo", servico: "Corte" }]);
+  assert.strictEqual(especiais[terca].fecha, "17:00");
+
+  // validações
+  await assert.rejects(() => definir.execute({ data: terca, fecha: "17:15" }), /horas cheias ou meias/);
+  await assert.rejects(() => definir.execute({ data: terca }), /Informe/);
+  await assert.rejects(() => definir.execute({ data: terca, abre: "18:00", fecha: "17:00" }), /antes do fechamento/);
+  await assert.rejects(() => definir.execute({ data: "2020-01-07", fecha: "17:00" }), /passou/);
+
+  // cliente: só vê horários até 16:30
+  eventos = [];
+  const tools = buildTools(client, "5521911112222", {});
+  const livres = await tools.find((t) => t.name === "ver_horarios_livres").execute({ data: terca, servico: "Corte" });
+  const lista = livres.livres.Elias;
+  assert.ok(lista.includes("16:30") && !lista.includes("17:00") && !lista.includes("18:00"), "oferece só até 16:30: " + lista.join(","));
+  // outro dia segue normal
+  const normal = await tools.find((t) => t.name === "ver_horarios_livres").execute({ data: quarta, servico: "Corte" });
+  assert.ok(normal.livres.Elias.includes("18:30"));
+  // tentar marcar fora do horário é recusado
+  await assert.rejects(() => tools.find((t) => t.name === "criar_agendamento").execute({ data: terca, hora: "17:30", servico: "Corte", nome_cliente: "Ana" }), /./);
+  console.log("OK: assistente respeita o horário especial");
+
+  // prompt do cliente cita o horário especial
+  assert.ok(clientRules(client, "5521911112222", "", null, null, especiais).includes("até as 17:00"));
+  assert.ok(!clientRules(client, "5521911112222", "", null, null, {}).includes("HORÁRIOS ESPECIAIS"));
+
+  // dia fechado
+  await definir.execute({ data: quarta, fechado: true });
+  await assert.rejects(() => tools.find((t) => t.name === "ver_horarios_livres").execute({ data: quarta, servico: "Corte" }), /não vai abrir/);
+
+  // volta ao normal
+  const v = owner.find((t) => t.name === "voltar_horario_normal");
+  assert.strictEqual((await v.execute({ data: terca })).tinha_horario_especial, true);
+  const depois = await tools.find((t) => t.name === "ver_horarios_livres").execute({ data: terca, servico: "Corte" });
+  assert.ok(depois.livres.Elias.includes("18:30"));
+  console.log("OK: dono define, fecha o dia e volta ao normal");
+  console.log("horario-test OK");
+})().catch((e) => { console.error(e); process.exit(1); });

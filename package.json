@@ -13,7 +13,8 @@
     "test:financeiro": "node tests/financeiro-test.js",
     "test:botoes": "node tests/botoes-test.js",
     "test:schedule": "node tests/scheduling-test.js",
-    "test:historico": "node tests/historico-test.js"
+    "test:historico": "node tests/historico-test.js",
+    "test:horario": "node tests/horario-test.js"
   },
   "dependencies": {
     "express": "^4.19.2",

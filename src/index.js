@@ -161,7 +161,9 @@ async function handleClientMessage(client, from, text) {
     },
   };
   const tools = buildTools(client, from, ctx);
-  const systemPrompt = clientRules(client, from, agendaTexto, lembreteId, nomeSalvo);
+  let especiais = {};
+  try { especiais = await gcal.listarHorariosEspeciais(client.calendarId); } catch (e) { console.error("Não consegui ler horários especiais:", e.message); }
+  const systemPrompt = clientRules(client, from, agendaTexto, lembreteId, nomeSalvo, especiais);
 
   const { text: reply, messages } = await ai.runConversation({
     systemPrompt,

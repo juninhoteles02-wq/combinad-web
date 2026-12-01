@@ -49,6 +49,14 @@ async function findMine(client, telefone, codigo) {
 }
 
 function buildTools(client, telefone, ctx) {
+  // Horário do dia: o normal da barbearia, ou o especial que o dono combinou (ex.: hoje só até 17h).
+  const horasDoDia = async (dateISO) => {
+    let esp;
+    try { esp = (await gcal.listarHorariosEspeciais(client.calendarId))[dateISO]; } catch (e) { console.error("Não consegui ler horário especial:", e.message); }
+    const H = sched.horasDoDia(client.businessHours, esp);
+    if (H.fechado) throw new Error("A barbearia não vai abrir nesse dia." + (esp && esp.motivo ? ` (${esp.motivo})` : ""));
+    return H;
+  };
   // ctx: objeto mutável só desta conversa, usado para lembrar o último lembrete
   // respondido (confirmar_presenca sem código) e para acionar alertas ao dono.
   const tabela = client.images && client.images.tabela
@@ -87,6 +95,7 @@ function buildTools(client, telefone, ctx) {
       },
       async execute(args) {
         const dateISO = sched.checkDay(args.data, client.businessHours);
+        const H = await horasDoDia(dateISO);
         const servico = needServico(client, args.servico);
         const minutos = client.services[servico].min;
         const only = normBarbeiro(client, args.barbeiro);
@@ -94,8 +103,8 @@ function buildTools(client, telefone, ctx) {
         const events = await gcal.listEventsForDay(client.calendarId, dateISO);
         const livres = {};
         for (const b of barbeiros) {
-          livres[b] = sched.timesOfDay(client.businessHours).filter((t) =>
-            sched.canFit(dateISO, b, t, minutos, client.businessHours, events, null, client.services)
+          livres[b] = sched.timesOfDay(H).filter((t) =>
+            sched.canFit(dateISO, b, t, minutos, H, events, null, client.services)
           );
         }
         return { dia: `${sched.WEEK[sched.fromIso(dateISO).getDay()]} ${sched.br(dateISO)}`, servico, livres };
@@ -117,13 +126,14 @@ function buildTools(client, telefone, ctx) {
       },
       async execute(args) {
         const dateISO = sched.checkDay(args.data, client.businessHours);
+        const H = await horasDoDia(dateISO);
         const servico = needServico(client, args.servico);
         const minutos = client.services[servico].min;
         const hora = String(args.hora).slice(0, 5);
         const events = await gcal.listEventsForDay(client.calendarId, dateISO);
         const escolhido = normBarbeiro(client, args.barbeiro) ||
-          client.barbers.find((b) => sched.canFit(dateISO, b, hora, minutos, client.businessHours, events, null, client.services));
-        if (!escolhido || !sched.canFit(dateISO, escolhido, hora, minutos, client.businessHours, events, null, client.services)) {
+          client.barbers.find((b) => sched.canFit(dateISO, b, hora, minutos, H, events, null, client.services));
+        if (!escolhido || !sched.canFit(dateISO, escolhido, hora, minutos, H, events, null, client.services)) {
           throw new Error("Esse horário não está livre. Consulte os horários livres de novo.");
         }
         const ev = await gcal.createEvent(client.calendarId, {
@@ -164,13 +174,14 @@ function buildTools(client, telefone, ctx) {
       async execute(args) {
         const atual = await findMine(client, telefone, args.codigo);
         const dateISO = sched.checkDay(args.data, client.businessHours);
+        const H = await horasDoDia(dateISO);
         const hora = String(args.hora).slice(0, 5);
         const minutos = client.services[atual.servico].min;
         const events = await gcal.listEventsForDay(client.calendarId, dateISO);
         const escolhido = normBarbeiro(client, args.barbeiro) ||
-          (sched.canFit(dateISO, atual.barbeiro, hora, minutos, client.businessHours, events, atual.id, client.services) ? atual.barbeiro
-            : client.barbers.find((b) => sched.canFit(dateISO, b, hora, minutos, client.businessHours, events, atual.id, client.services)));
-        if (!escolhido || !sched.canFit(dateISO, escolhido, hora, minutos, client.businessHours, events, atual.id, client.services)) {
+          (sched.canFit(dateISO, atual.barbeiro, hora, minutos, H, events, atual.id, client.services) ? atual.barbeiro
+            : client.barbers.find((b) => sched.canFit(dateISO, b, hora, minutos, H, events, atual.id, client.services)));
+        if (!escolhido || !sched.canFit(dateISO, escolhido, hora, minutos, H, events, atual.id, client.services)) {
           throw new Error("Esse horário não está livre.");
         }
         const ev = await gcal.moveEvent(client.calendarId, atual.id, { dateISO, hora, minutos, barbeiro: escolhido });
@@ -193,18 +204,19 @@ function buildTools(client, telefone, ctx) {
         const servico = needServico(client, args.servico);
         const minutos = client.services[servico].min;
         const dateISO = atual.raw.start.dateTime.slice(0, 10);
+        const H = await horasDoDia(dateISO);
         const events = await gcal.listEventsForDay(client.calendarId, dateISO);
-        if (sched.canFit(dateISO, atual.barbeiro, atual.hora, minutos, client.businessHours, events, atual.id, client.services)) {
+        if (sched.canFit(dateISO, atual.barbeiro, atual.hora, minutos, H, events, atual.id, client.services)) {
           const ev = await gcal.patchEvent(client.calendarId, atual.id, {
             summary: `${atual.cliente} - ${servico}`,
             extendedProperties: { private: { servico } },
           });
           return { ok: true, manteve_horario: true, ...describe(ev) };
         }
-        const i = sched.timesOfDay(client.businessHours).indexOf(atual.hora);
-        const proximos = sched.timesOfDay(client.businessHours)
-          .filter((t) => sched.canFit(dateISO, atual.barbeiro, t, minutos, client.businessHours, events, atual.id, client.services))
-          .sort((a, b) => Math.abs(sched.timesOfDay(client.businessHours).indexOf(a) - i) - Math.abs(sched.timesOfDay(client.businessHours).indexOf(b) - i))
+        const i = sched.timesOfDay(H).indexOf(atual.hora);
+        const proximos = sched.timesOfDay(H)
+          .filter((t) => sched.canFit(dateISO, atual.barbeiro, t, minutos, H, events, atual.id, client.services))
+          .sort((a, b) => Math.abs(sched.timesOfDay(H).indexOf(a) - i) - Math.abs(sched.timesOfDay(H).indexOf(b) - i))
           .slice(0, 3)
           .sort();
         return {

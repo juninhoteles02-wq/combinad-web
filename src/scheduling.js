@@ -35,13 +35,27 @@ function isLunch(timeHM, hours) {
   return timeHM >= `${pad(hours.lunchStart)}:00` && timeHM < `${pad(hours.lunchEnd)}:00`;
 }
 
+function toMin(hm) {
+  const [h, m] = String(hm).split(":").map(Number);
+  return h * 60 + (m || 0);
+}
+
+// Horários do dia em passos de 30 min. Normalmente vão de openHour a closeHour;
+// num dia com horário especial, openTime/closeTime ("HH:MM") valem no lugar.
 function timesOfDay(hours) {
   const out = [];
-  for (let h = hours.openHour; h < hours.closeHour; h++) {
-    out.push(`${pad(h)}:00`);
-    out.push(`${pad(h)}:30`);
-  }
+  const ini = hours.openTime ? toMin(hours.openTime) : hours.openHour * 60;
+  const fim = hours.closeTime ? toMin(hours.closeTime) : hours.closeHour * 60;
+  for (let t = ini; t < fim; t += 30) out.push(`${pad(Math.floor(t / 60))}:${pad(t % 60)}`);
   return out;
+}
+
+// Horário do dia: o normal, ou o especial combinado com o dono (ex.: hoje só até 17h).
+// esp: { abre?: "HH:MM", fecha?: "HH:MM", fechado?: bool } ou undefined.
+function horasDoDia(base, esp) {
+  if (!esp) return base;
+  if (esp.fechado) return { ...base, openTime: "00:00", closeTime: "00:00", fechado: true };
+  return { ...base, openTime: esp.abre || undefined, closeTime: esp.fecha || undefined };
 }
 
 function nextOpenDays(hours, n = 6, tz = "America/Sao_Paulo") {
@@ -157,7 +171,7 @@ function daysBetween(startISO, endISO) {
 module.exports = {
   WEEK, WEEK_S,
   isoToday, nowHM, fromIso, br,
-  isOpenDay, isLunch, timesOfDay, nextOpenDays,
+  isOpenDay, isLunch, timesOfDay, horasDoDia, nextOpenDays,
   checkDay, isPast, occupiedSlots, canFit, timesOfDayFromHora,
   startOfWeek, startOfMonth, daysBetween,
 };

@@ -153,6 +153,79 @@ function buildOwnerTools(client) {
       },
     },
     {
+      name: "definir_horario_do_dia",
+      description: "Muda o horário de atendimento de UM dia só, a pedido do dono (ex.: 'hoje só vou até as 17h', 'amanhã abro às 11h', 'sábado não abro'). A partir daí o assistente só oferece e marca horários dentro dele. Não cancela agendamentos que já existem: devolve a lista dos que ficaram fora do novo horário para o dono resolver. Se o dono não citou o dia, é hoje. Horários só em horas cheias ou meias (17:00, 17:30). Para fechar o dia inteiro use fechado=true.",
+      parameters: {
+        type: "object",
+        properties: {
+          ...DATA_PARAM,
+          abre: { type: "string", description: "Horário de abertura do dia, HH:MM. Omita se a abertura é a normal." },
+          fecha: { type: "string", description: "Horário em que o último atendimento TERMINA, HH:MM (ex.: 'até as 17h' = 17:00). Omita se o fechamento é o normal." },
+          fechado: { type: "boolean", description: "true para não atender o dia inteiro." },
+          motivo: { type: "string", description: "Opcional, só para registro." },
+        },
+      },
+      async execute(args) {
+        const dia = resolveDia(args, client.timezone);
+        if (dia < sched.isoToday(client.timezone)) throw new Error("Esse dia já passou.");
+        const hm = (v, nome) => {
+          if (!v) return "";
+          const m = /^(\d{1,2}):?(\d{2})?$/.exec(String(v).trim());
+          if (!m) throw new Error(`${nome} deve estar no formato HH:MM.`);
+          const h = Number(m[1]), mi = Number(m[2] || 0);
+          if (h > 23 || (mi !== 0 && mi !== 30)) throw new Error(`${nome}: use horas cheias ou meias (ex.: 17:00 ou 17:30).`);
+          return `${String(h).padStart(2, "0")}:${String(mi).padStart(2, "0")}`;
+        };
+        const fechado = !!args.fechado;
+        const abre = hm(args.abre, "Abertura");
+        const fecha = hm(args.fecha, "Fechamento");
+        if (!fechado && !abre && !fecha) throw new Error("Informe a nova abertura, o novo fechamento ou fechado=true.");
+        const base = client.businessHours;
+        const ini = abre || `${String(base.openHour).padStart(2, "0")}:00`;
+        const fim = fecha || `${String(base.closeHour).padStart(2, "0")}:00`;
+        if (!fechado && ini >= fim) throw new Error("A abertura precisa ser antes do fechamento.");
+        await gcal.salvarHorarioEspecial(client.calendarId, dia, { abre, fecha, fechado, motivo: args.motivo || "" });
+
+        // Agendamentos que já existiam e ficaram fora do novo horário (não são cancelados).
+        const eventos = await gcal.listEventsForDay(client.calendarId, dia);
+        const fora = eventos
+          .filter((e) => e.hora && e.situacao !== "cancelado" && e.origem !== "bloqueio")
+          .filter((e) => fechado || e.hora < ini || e.hora >= fim)
+          .map((e) => ({ hora: e.hora, cliente: e.cliente, servico: e.servico }));
+        return {
+          ok: true,
+          dia: `${sched.WEEK[sched.fromIso(dia).getDay()]} ${sched.br(dia)}`,
+          horario: fechado ? "fechado o dia todo" : `${ini} às ${fim}`,
+          agendamentos_fora_do_novo_horario: fora,
+          aviso: fora.length ? "Esses agendamentos continuam marcados. Pergunte ao dono se quer avisar os clientes e, se ele pedir, ajude a cancelar ou remarcar." : "Nenhum agendamento existente ficou fora do novo horário.",
+        };
+      },
+    },
+    {
+      name: "voltar_horario_normal",
+      description: "Desfaz o horário especial de um dia e volta ao horário normal da barbearia. Use se o dono disser que mudou de ideia ('pode voltar ao normal', 'vou atender até mais tarde mesmo'). Sem data, é hoje.",
+      parameters: { type: "object", properties: { ...DATA_PARAM } },
+      async execute(args) {
+        const dia = resolveDia(args, client.timezone);
+        const removeu = await gcal.removerHorarioEspecial(client.calendarId, dia);
+        return { ok: true, dia: `${sched.WEEK[sched.fromIso(dia).getDay()]} ${sched.br(dia)}`, tinha_horario_especial: removeu };
+      },
+    },
+    {
+      name: "ver_horarios_especiais",
+      description: "Lista os dias com horário especial combinado (de hoje em diante).",
+      parameters: { type: "object", properties: {} },
+      async execute() {
+        const mapa = await gcal.listarHorariosEspeciais(client.calendarId);
+        return {
+          dias: Object.keys(mapa).sort().map((d) => ({
+            dia: `${sched.WEEK[sched.fromIso(d).getDay()]} ${sched.br(d)}`,
+            horario: mapa[d].fechado ? "fechado" : `${mapa[d].abre || "normal"} até ${mapa[d].fecha || "normal"}`,
+          })),
+        };
+      },
+    },
+    {
       name: "registrar_fechamento",
       description: "Fecha um dia: registra quem faltou (nomes dos clientes agendados naquele dia) e os encaixes feitos no balcão (serviço e quantidade). Pode ser chamada de novo para corrigir; cada chamada substitui a anterior daquele dia. Devolve o faturamento real. Aceita um parâmetro de data opcional; sem ele, fecha hoje — use-o sempre que o dono estiver fechando um dia passado (ex.: 'fechamento de sábado').",
       parameters: {
