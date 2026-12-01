@@ -123,3 +123,16 @@ console.log("botoes-test OK");
   assert.strictEqual(nomeDeServico("quero um corte amanhã", sv), null);
   console.log("OK: toque no botão de serviço é reconhecido");
 })();
+
+// ---- cliente que já disse o serviço não recebe tabela/botões ----
+(() => {
+  const assert = require("assert");
+  const { jaDisseOServico } = require("../src/botoes");
+  assert.ok(jaDisseOServico("Oi, quero corte+barba hoje 16h"));
+  assert.ok(jaDisseOServico("quero corte e barba amanhã"));
+  assert.ok(jaDisseOServico("só a barba"));
+  assert.ok(!jaDisseOServico("Quais os valores?"));
+  assert.ok(!jaDisseOServico("quanto custa corte e barba?"));
+  assert.ok(!jaDisseOServico("Oi"));
+  console.log("OK: pedido com serviço dispensa tabela e botões");
+})();

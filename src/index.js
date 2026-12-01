@@ -171,6 +171,7 @@ async function handleClientMessage(client, from, text) {
 
   let botoesEnviados = false;
   const ctx = {
+    ultimaMensagem: text,
     lastReminderEventId: lembreteId,
     onCallBarber: async (motivo) => {
       if (client.owner.phone) {
@@ -178,6 +179,7 @@ async function handleClientMessage(client, from, text) {
       }
     },
     enviarTabela: async () => {
+      if (botoesEnviados) return true; // já mandou neste turno
       const arquivo = client.images && client.images.tabela;
       if (!arquivo) return false;
       const link = `${env.publicUrl}/midia/${encodeURIComponent(arquivo)}`;
@@ -197,6 +199,7 @@ async function handleClientMessage(client, from, text) {
       return enviou;
     },
     enviarOpcoesServico: async (intro) => {
+      if (botoesEnviados) return; // já mandou neste turno
       // Sem texto de abertura próprio e com tabela em imagem: manda a tabela junto dos botões (ex.: "Oi").
       if (!intro && client.images && client.images.tabela && (await ctx.enviarTabela())) return;
       const marca = (client.emoji && client.emoji.marca) || "💈";
@@ -223,6 +226,7 @@ async function handleClientMessage(client, from, text) {
   convo.history = trimHistory(messages);
   let finalText = (reply || "").trim();
   if (ehMarcadorInterno(finalText)) finalText = ""; // a IA copiou uma nota interna: não manda isso ao cliente
+  if (botoesEnviados) finalText = ""; // tabela/botões já levam a pergunta: texto extra da IA só atrapalha
   if (finalText) convo.history.push({ role: "assistant", content: finalText });
   // Guarda o contexto em segundo plano; se falhar, a conversa segue normal.
   gcal.salvarHistorico(client.calendarId, from, convo.history).catch((err) => console.error("Não consegui salvar o histórico:", err.message));

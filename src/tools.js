@@ -69,6 +69,9 @@ function buildTools(client, telefone, ctx) {
         description: "Envia ao cliente a imagem oficial da tabela de serviços e preços da barbearia. Use quando o cliente pedir a tabela, os preços, 'quanto custa' ou a lista de serviços. Ela já manda, logo depois da imagem, os botões para o cliente escolher o serviço. Depois de chamar, não escreva mais nada: deixe a resposta final vazia, porque a imagem e a pergunta já foram enviadas.",
         parameters: { type: "object", properties: {} },
         async execute() {
+          if (ctx.ultimaMensagem && require("./botoes").jaDisseOServico(ctx.ultimaMensagem)) {
+            return { ok: false, aviso: "O cliente já disse o serviço que quer. Não envie a tabela: siga para o dia e horário e responda ao cliente em texto." };
+          }
           const ok = ctx.enviarTabela ? await ctx.enviarTabela() : false;
           return ok ? { ok: true, aviso: "Imagem e botões de serviço enviados ao cliente. Não escreva nada; responda vazio." } : { ok: false, aviso: "Não consegui enviar a imagem. Passe os preços em texto." };
         },
@@ -81,6 +84,9 @@ function buildTools(client, telefone, ctx) {
       description: "Envia ao cliente os serviços disponíveis como botões, pra ele escolher tocando em vez de digitar. Use isso quando ainda não souber qual serviço o cliente quer, em vez de perguntar por texto. Depois de chamar esta ferramenta, não escreva mais nada: deixe a resposta final vazia, porque a pergunta já foi enviada nos botões.",
       parameters: { type: "object", properties: {} },
       async execute() {
+        if (ctx.ultimaMensagem && require("./botoes").jaDisseOServico(ctx.ultimaMensagem)) {
+          return { ok: false, aviso: "O cliente já disse o serviço que quer. Não mostre os botões: siga para o dia e horário e responda ao cliente em texto." };
+        }
         if (ctx.enviarOpcoesServico) await ctx.enviarOpcoesServico();
         return { ok: true, aviso: "Botões enviados ao cliente. Não repita a pergunta em texto; responda vazio." };
       },

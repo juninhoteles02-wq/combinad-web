@@ -38,4 +38,12 @@ function nomeDeServico(texto, services) {
   return Object.keys(services || {}).find((n) => semAcento(n) === t) || null;
 }
 
-module.exports = { ePerguntaDeServico, opcoesServico, eOutrosServicos, nomeDeServico, OUTROS };
+// A mensagem do cliente já diz qual serviço quer (ex.: "quero corte+barba hoje 16h") e não é pedido de preço?
+// Nesse caso não faz sentido mandar tabela nem botões: é só seguir para o horário.
+function jaDisseOServico(texto) {
+  const t = semAcento(texto);
+  if (/(valor|valores|preco|precos|quanto|tabela|cardapio|catalogo)/.test(t)) return false;
+  return /(corte\s*(\+|e|com)\s*(a\s*)?barba|cabelo\s*(\+|e|com)\s*(a\s*)?barba|\bbarba\b|acabament|corte simples)/.test(t);
+}
+
+module.exports = { ePerguntaDeServico, opcoesServico, eOutrosServicos, nomeDeServico, jaDisseOServico, OUTROS };
