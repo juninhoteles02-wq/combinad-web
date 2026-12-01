@@ -17,6 +17,22 @@ function toOpenAiTools(tools) {
   }));
 }
 
+// Modelo principal (OPENAI_MODEL). Se a conta não tiver acesso a ele (erro 404/modelo inexistente),
+// cai para o modelo reserva em vez de derrubar o atendimento, e avisa quem cuida.
+const MODELO_RESERVA = "gpt-4o-mini";
+let modeloAtual = env.openaiModel;
+async function criar(messages, tools) {
+  try {
+    return await client.chat.completions.create({ model: modeloAtual, messages, tools: toOpenAiTools(tools) });
+  } catch (err) {
+    const semAcesso = (err && (err.status === 404 || err.code === "model_not_found")) && modeloAtual !== MODELO_RESERVA;
+    if (!semAcesso) throw err;
+    alerts.notify(`modelo de IA ${modeloAtual} indisponível; usando ${MODELO_RESERVA}`, { erro: err });
+    modeloAtual = MODELO_RESERVA;
+    return client.chat.completions.create({ model: modeloAtual, messages, tools: toOpenAiTools(tools) });
+  }
+}
+
 // Texto que só promete fazer algo ("vou verificar", "um momento") em vez de responder.
 function ehAnuncio(texto) {
   const t = String(texto || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -32,11 +48,7 @@ async function runConversation({ systemPrompt, history, tools, maxRounds = 6 }) 
   const descartaveis = [];
 
   for (let round = 0; round < maxRounds; round++) {
-    const res = await client.chat.completions.create({
-      model: env.openaiModel,
-      messages,
-      tools: toOpenAiTools(tools),
-    });
+    const res = await criar(messages, tools);
     const msg = res.choices[0].message;
     messages.push(msg);
 
