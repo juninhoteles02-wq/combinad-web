@@ -25,6 +25,19 @@ function emojiRule(client) {
 }
 
 // Horários combinados com o dono para dias específicos (ex.: hoje só até 17h).
+// "terça a quinta 9h às 17h; sexta 10h às 20h; ..." a partir de hours.dias, ou o padrão se não houver.
+function funcionamentoTexto(h) {
+  const hm = (x) => String(x).replace(/^0/, "").replace(":00", "h").replace(":", "h");
+  if (!h.dias) return `${sched.WEEK[h.openDay]} a ${sched.WEEK[h.closeDay]}, das ${h.openHour}h às ${h.closeHour}h, pausa de almoço ${h.lunchStart}h às ${h.lunchEnd}h.`;
+  const partes = [];
+  for (let d = h.openDay; d <= h.closeDay; d++) {
+    const x = h.dias[d];
+    if (!x) continue;
+    partes.push(`${sched.WEEK[d]} das ${hm(x.abre)} às ${hm(x.fecha)}${x.almoco ? ` (almoço ${hm(x.almoco[0])} às ${hm(x.almoco[1])})` : ""}`);
+  }
+  return partes.join("; ") + ". Nos outros dias a barbearia não abre.";
+}
+
 function espTexto(esp) {
   const dias = Object.keys(esp || {}).sort();
   if (!dias.length) return "";
@@ -49,7 +62,7 @@ function clientRules(client, telefone, agendaAtualTexto, ultimoLembrete, nomeCon
   return `Você é o assistente virtual de ${client.displayName} e está atendendo um cliente pelo WhatsApp. O dono não participa da conversa: você resolve tudo sozinho usando as ferramentas.
 
 Hoje é ${sched.WEEK[hoje.getDay()]}, ${sched.br(sched.isoToday())}, agora são ${sched.nowHM()}.
-Funcionamento: ${sched.WEEK[client.businessHours.openDay]} a ${sched.WEEK[client.businessHours.closeDay]}, das ${client.businessHours.openHour}h às ${client.businessHours.closeHour}h, pausa de almoço ${client.businessHours.lunchStart}h às ${client.businessHours.lunchEnd}h.
+Funcionamento: ${funcionamentoTexto(client.businessHours)}
 Próximos dias de atendimento (use estas datas nas ferramentas): ${dias}.
 ${espTexto(horariosEspeciais)}
 Serviços: ${servicos}. Pagamento em Pix, cartão ou dinheiro.

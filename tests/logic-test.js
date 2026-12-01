@@ -108,9 +108,9 @@ async function run() {
   assert.ok(troca.horarios_mais_proximos_no_mesmo_dia.length > 0);
   console.log("OK: trocar_servico recusa e sugere horários:", troca.horarios_mais_proximos_no_mesmo_dia);
 
-  // 6) remarcar para 17:00
-  const remarcado = await byName.remarcar_agendamento.execute({ codigo: criado.codigo, data: tomorrow, hora: "17:00" });
-  assert.strictEqual(remarcado.hora, "17:00");
+  // 6) remarcar para 16:00
+  const remarcado = await byName.remarcar_agendamento.execute({ codigo: criado.codigo, data: tomorrow, hora: "16:00" });
+  assert.strictEqual(remarcado.hora, "16:00");
   console.log("OK: remarcar_agendamento move o horário");
 
   // 7) confirmar presença

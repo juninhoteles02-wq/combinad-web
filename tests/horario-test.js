@@ -22,7 +22,7 @@ assert.strictEqual(grade[grade.length - 1], "16:30");
 assert.strictEqual(sched.timesOfDay(sched.horasDoDia(base, { abre: "11:30" }))[0], "11:30");
 assert.deepStrictEqual(sched.timesOfDay(sched.horasDoDia(base, { fechado: true })), []);
 assert.strictEqual(sched.horasDoDia(base, undefined), base);
-assert.strictEqual(sched.timesOfDay(base).pop(), "18:30", "horário normal não muda");
+assert.strictEqual(sched.timesOfDay(base).pop(), "19:30", "horário padrão (o mais largo) não muda");
 assert(!sched.canFit(terca, "Elias", "17:00", 30, ate17, [], null, client.services), "17:00 já passou do fechamento");
 assert(sched.canFit(terca, "Elias", "16:30", 30, ate17, [], null, client.services));
 assert(!sched.canFit(terca, "Elias", "16:30", 60, ate17, [], null, client.services), "60 min estoura o fechamento");
@@ -63,7 +63,7 @@ console.log("OK: regras do horário especial");
   assert.ok(lista.includes("16:30") && !lista.includes("17:00") && !lista.includes("18:00"), "oferece só até 16:30: " + lista.join(","));
   // outro dia segue normal
   const normal = await tools.find((t) => t.name === "ver_horarios_livres").execute({ data: quarta, servico: "Corte" });
-  assert.ok(normal.livres.Elias.includes("18:30"));
+  assert.ok(normal.livres.Elias.includes("16:30"));
   // tentar marcar fora do horário é recusado
   await assert.rejects(() => tools.find((t) => t.name === "criar_agendamento").execute({ data: terca, hora: "17:30", servico: "Corte", nome_cliente: "Ana" }), /./);
   console.log("OK: assistente respeita o horário especial");
@@ -80,7 +80,37 @@ console.log("OK: regras do horário especial");
   const v = owner.find((t) => t.name === "voltar_horario_normal");
   assert.strictEqual((await v.execute({ data: terca })).tinha_horario_especial, true);
   const depois = await tools.find((t) => t.name === "ver_horarios_livres").execute({ data: terca, servico: "Corte" });
-  assert.ok(depois.livres.Elias.includes("18:30"));
+  assert.ok(depois.livres.Elias.includes("16:30"));
   console.log("OK: dono define, fecha o dia e volta ao normal");
   console.log("horario-test OK");
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// ---- horário diferente por dia da semana (Don Correia) ----
+(() => {
+  const assert = require("assert");
+  const sched = require("../src/scheduling");
+  const { CLIENTS } = require("../src/config");
+  const { clientRules } = require("../src/prompts");
+  const c = CLIENTS.find((x) => x.id === "elias");
+  const dia = (iso) => sched.horariosDoDia(c.businessHours, iso);
+  const livres = (iso, min) => sched.timesOfDay(dia(iso)).filter((t) => sched.canFit("2099-01-01", "Elias", t, min, dia(iso), [], null, c.services));
+  // 2099-01-06 = terça, 08 = quinta, 09 = sexta, 10 = sábado
+  const ter = livres("2099-01-06", 30), sex = livres("2099-01-09", 30), sab = livres("2099-01-10", 30);
+  assert.strictEqual(ter[0], "09:00"); assert.strictEqual(ter[ter.length - 1], "16:30");
+  assert.ok(!ter.includes("12:00") && !ter.includes("12:30") && ter.includes("13:00"));
+  assert.strictEqual(sex[0], "10:00"); assert.strictEqual(sex[sex.length - 1], "19:30");
+  assert.ok(!sex.includes("12:00") && sex.includes("13:00"));
+  assert.strictEqual(sab[0], "09:00"); assert.strictEqual(sab[sab.length - 1], "17:30");
+  assert.ok(sab.includes("12:00") && !sab.includes("12:30") && sab.includes("13:00"), "sábado: almoço só 12:30 às 13:00");
+  // Corte + Barba (60 min) não pode atravessar o almoço nem passar do fechamento
+  const cb = livres("2099-01-10", 60);
+  assert.ok(!cb.includes("12:00") && !cb.includes("12:30") && cb.includes("11:00") && cb.includes("13:00") && cb[cb.length - 1] === "17:00");
+  const cbTer = livres("2099-01-06", 60);
+  assert.strictEqual(cbTer[cbTer.length - 1], "16:00");
+  // horário especial por cima do dia (sexta só até 17h)
+  const esp = sched.horasDoDia(dia("2099-01-09"), { fecha: "17:00" });
+  assert.strictEqual(esp.openTime, "10:00"); assert.strictEqual(esp.closeTime, "17:00");
+  const txt = clientRules(c, "5521999990000", "", null, null, {});
+  assert.ok(txt.includes("sexta-feira das 10h às 20h") && txt.includes("sábado das 9h às 18h (almoço 12h30 às 13h)"), txt.match(/Funcionamento:.*/)[0]);
+  console.log("OK: horário por dia da semana (ter-qui 9-17, sex 10-20, sáb 9-18, almoço sáb 12:30)");
+})();

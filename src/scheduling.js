@@ -32,7 +32,21 @@ function isOpenDay(dateISO, hours) {
 }
 
 function isLunch(timeHM, hours) {
-  return timeHM >= `${pad(hours.lunchStart)}:00` && timeHM < `${pad(hours.lunchEnd)}:00`;
+  const ini = hours.lunchStartTime || `${pad(hours.lunchStart)}:00`;
+  const fim = hours.lunchEndTime || `${pad(hours.lunchEnd)}:00`;
+  return timeHM >= ini && timeHM < fim;
+}
+
+// Horário de funcionamento de UM dia: usa hours.dias[diaDaSemana] (abre, fecha, almoco) quando existe;
+// senão o padrão (openHour/closeHour/lunchStart/lunchEnd).
+function horariosDoDia(hours, dateISO) {
+  const d = hours.dias && hours.dias[fromIso(dateISO).getDay()];
+  if (!d) return hours;
+  const out = { ...hours };
+  if (d.abre) out.openTime = d.abre;
+  if (d.fecha) out.closeTime = d.fecha;
+  if (d.almoco) { out.lunchStartTime = d.almoco[0]; out.lunchEndTime = d.almoco[1]; }
+  return out;
 }
 
 function toMin(hm) {
@@ -55,7 +69,7 @@ function timesOfDay(hours) {
 function horasDoDia(base, esp) {
   if (!esp) return base;
   if (esp.fechado) return { ...base, openTime: "00:00", closeTime: "00:00", fechado: true };
-  return { ...base, openTime: esp.abre || undefined, closeTime: esp.fecha || undefined };
+  return { ...base, openTime: esp.abre || base.openTime, closeTime: esp.fecha || base.closeTime };
 }
 
 function nextOpenDays(hours, n = 6, tz = "America/Sao_Paulo") {
@@ -171,7 +185,7 @@ function daysBetween(startISO, endISO) {
 module.exports = {
   WEEK, WEEK_S,
   isoToday, nowHM, fromIso, br,
-  isOpenDay, isLunch, timesOfDay, horasDoDia, nextOpenDays,
+  isOpenDay, isLunch, timesOfDay, horasDoDia, horariosDoDia, nextOpenDays,
   checkDay, isPast, occupiedSlots, canFit, timesOfDayFromHora,
   startOfWeek, startOfMonth, daysBetween,
 };

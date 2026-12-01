@@ -35,7 +35,17 @@ const CLIENTS = [
     // Imagens que o assistente pode mandar (arquivos da pasta media/, servidos em /midia).
     images: { tabela: "tabela-don-correia.jpg" },
     // openDay/closeDay: 0=domingo .. 6=sábado
-    businessHours: { openDay: 2, closeDay: 6, openHour: 9, closeHour: 19, lunchStart: 12, lunchEnd: 13 },
+    // openHour/closeHour/lunch: padrão (e o mais largo, usado em métricas). "dias" manda por dia da semana.
+    businessHours: {
+      openDay: 2, closeDay: 6, openHour: 9, closeHour: 20, lunchStart: 12, lunchEnd: 13,
+      dias: {
+        2: { abre: "09:00", fecha: "17:00", almoco: ["12:00", "13:00"] }, // terça
+        3: { abre: "09:00", fecha: "17:00", almoco: ["12:00", "13:00"] }, // quarta
+        4: { abre: "09:00", fecha: "17:00", almoco: ["12:00", "13:00"] }, // quinta
+        5: { abre: "10:00", fecha: "20:00", almoco: ["12:00", "13:00"] }, // sexta
+        6: { abre: "09:00", fecha: "18:00", almoco: ["12:30", "13:00"] }, // sábado
+      },
+    },
     owner: {
       phone: (process.env.ELIAS_OWNER_PHONE || "").replace(/\D/g, ""),
       code: process.env.ELIAS_OWNER_CODE || "1234",

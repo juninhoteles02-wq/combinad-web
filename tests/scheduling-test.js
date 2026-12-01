@@ -5,12 +5,12 @@ const assert = require("assert");
 const { getClientById } = require("../src/config");
 const s = require("../src/scheduling");
 const c = getClientById("elias");
-const H = c.businessHours;
 const SV = c.services;
 
 // um dia útil futuro (terça a sábado) e um domingo/segunda futuros
 const futuro = (dow) => { const d = new Date(); d.setDate(d.getDate() + 7); while (d.getDay() !== dow) d.setDate(d.getDate() + 1); return s.isoFromDate ? s.isoFromDate(d) : `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 const terca = futuro(2), domingo = futuro(0), segunda = futuro(1);
+const H = s.horariosDoDia(c.businessHours, terca); // terça: 9h às 17h
 
 // dias
 assert(s.isOpenDay(terca, H));
@@ -26,7 +26,7 @@ assert(s.isLunch("12:00", H) && s.isLunch("12:30", H));
 assert(!s.isLunch("11:30", H) && !s.isLunch("13:00", H));
 const grade = s.timesOfDay(H);
 assert.strictEqual(grade[0], "09:00");
-assert.strictEqual(grade[grade.length - 1], "18:30");
+assert.strictEqual(grade[grade.length - 1], "16:30");
 
 // cabe / não cabe (agenda vazia)
 const fit = (hora, min, evs = [], ign) => s.canFit(terca, "Elias", hora, min, H, evs, ign, SV);
@@ -35,9 +35,9 @@ assert(fit("11:30", 30));
 assert(!fit("12:00", 30), "almoço");
 assert(!fit("11:30", 60), "60 min batendo no almoço");
 assert(fit("13:00", 60));
-assert(fit("18:00", 60));
-assert(!fit("18:30", 60), "passa do fechamento");
-assert(!fit("19:00", 30), "fora do expediente");
+assert(fit("16:00", 60));
+assert(!fit("16:30", 60), "passa do fechamento");
+assert(!fit("17:00", 30), "fora do expediente");
 assert(!fit("08:30", 30), "antes de abrir");
 
 // conflito, inclusive com serviço longo já marcado

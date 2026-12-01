@@ -57,7 +57,7 @@ function buildTools(client, telefone, ctx) {
   const horasDoDia = async (dateISO) => {
     let esp;
     try { esp = (await gcal.listarHorariosEspeciais(client.calendarId))[dateISO]; } catch (e) { console.error("Não consegui ler horário especial:", e.message); }
-    const H = sched.horasDoDia(client.businessHours, esp);
+    const H = sched.horasDoDia(sched.horariosDoDia(client.businessHours, dateISO), esp);
     if (H.fechado) throw new Error("A barbearia não vai abrir nesse dia." + (esp && esp.motivo ? ` (${esp.motivo})` : ""));
     return H;
   };

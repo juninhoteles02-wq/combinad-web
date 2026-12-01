@@ -180,9 +180,9 @@ function buildOwnerTools(client) {
         const abre = hm(args.abre, "Abertura");
         const fecha = hm(args.fecha, "Fechamento");
         if (!fechado && !abre && !fecha) throw new Error("Informe a nova abertura, o novo fechamento ou fechado=true.");
-        const base = client.businessHours;
-        const ini = abre || `${String(base.openHour).padStart(2, "0")}:00`;
-        const fim = fecha || `${String(base.closeHour).padStart(2, "0")}:00`;
+        const base = sched.horariosDoDia(client.businessHours, dia);
+        const ini = abre || base.openTime || `${String(base.openHour).padStart(2, "0")}:00`;
+        const fim = fecha || base.closeTime || `${String(base.closeHour).padStart(2, "0")}:00`;
         if (!fechado && ini >= fim) throw new Error("A abertura precisa ser antes do fechamento.");
         await gcal.salvarHorarioEspecial(client.calendarId, dia, { abre, fecha, fechado, motivo: args.motivo || "" });
 

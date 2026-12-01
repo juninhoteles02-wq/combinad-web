@@ -14,8 +14,10 @@ function foraDoExpediente(criadoIso, hours) {
   if (!criadoIso) return null;
   const { dia, hm } = horaBrasilia(criadoIso);
   if (!sched.isOpenDay(dia, hours)) return true;
-  const h = Number(hm.slice(0, 2));
-  return h < hours.openHour || h >= hours.closeHour;
+  const H = sched.horariosDoDia(hours, dia);
+  const ini = H.openTime || `${String(H.openHour).padStart(2, "0")}:00`;
+  const fim = H.closeTime || `${String(H.closeHour).padStart(2, "0")}:00`;
+  return hm < ini || hm >= fim;
 }
 
 // events: lista de parseEvent (com raw). Só conta agendamentos de verdade.
