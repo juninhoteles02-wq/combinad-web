@@ -117,6 +117,13 @@ function buildTools(client, telefone, ctx) {
             sched.canFit(dateISO, b, t, minutos, H, events, null, client.services)
           );
         }
+        if (barbeiros.every((b) => livres[b].length === 0)) {
+          // Dia sem nenhum horário: registra por quê (horário do dia + o que está marcado), para diagnosticar.
+          console.log("[AGENDA] sem horários livres", dateISO, JSON.stringify({
+            expediente: [H.openTime || H.openHour, H.closeTime || H.closeHour],
+            eventos: events.map((e) => ({ hora: e.hora, fim: e.fimHora, servico: e.servico, barbeiro: e.barbeiro, situacao: e.situacao, origem: e.origem })),
+          }));
+        }
         return { dia: `${sched.WEEK[sched.fromIso(dateISO).getDay()]} ${sched.br(dateISO)}`, servico, livres };
       },
     },
