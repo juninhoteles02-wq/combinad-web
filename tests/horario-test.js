@@ -114,6 +114,16 @@ console.log("OK: regras do horário especial");
   eventos.push({ id: "m1", hora: "14:00", fimHora: "15:30", cliente: "Mão", servico: "Corte", barbeiro: "Elias", situacao: "agendado", origem: "balcao" });
   listaB = (await tools2.find((t) => t.name === "ver_horarios_livres").execute({ data: quarta, servico: "Corte" })).livres.Elias;
   assert.ok(!listaB.includes("14:00") && !listaB.includes("14:30") && !listaB.includes("15:00") && listaB.includes("15:30"), listaB.join(","));
+  // dono registra atendimento de hoje que já passou
+  const hojeISO = sched.isoToday();
+  if (sched.isOpenDay(hojeISO, client.businessHours) && sched.nowHM() > "10:30") {
+    const dh = sched.horariosDoDia(client.businessHours, hojeISO);
+    if (dh.openTime && dh.openTime <= "09:00") {
+      eventos = []; especiais = {};
+      const pass = await agendar.execute({ hora: "09:30", servico: "Corte simples", nome_cliente: "Kauan" });
+      assert.strictEqual(pass.hora, "09:30");
+    }
+  }
   console.log("OK: dono agenda cliente, bloqueia e libera um horário; expediente curto exige confirmação");
 })().catch((e) => { console.error(e); process.exit(1); });
 

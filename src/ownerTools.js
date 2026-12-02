@@ -245,7 +245,9 @@ function buildOwnerTools(client) {
         const minutos = client.services[servico].min;
         const barbeiro = client.barbers[0];
         const eventos = await gcal.listEventsForDay(client.calendarId, dia);
-        if (!sched.canFit(dia, barbeiro, hora, minutos, H, eventos, null, client.services)) {
+        // O dono pode registrar atendimento de hoje que já passou (ex.: o cliente das 9:30 que já foi atendido):
+// a data "0000-00-00" desliga só a checagem de "horário que já passou"; expediente e conflitos continuam valendo.
+        if (!sched.canFit("0000-00-00", barbeiro, hora, minutos, H, eventos, null, client.services)) {
           throw new Error("Esse horário não está livre (ou está fora do expediente do dia). Veja a agenda do dia e escolha outro.");
         }
         const ev = await gcal.createEvent(client.calendarId, { dateISO: dia, hora, minutos, cliente: args.nome_cliente, servico, barbeiro, telefone: "", origem: "balcao" });
