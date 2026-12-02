@@ -103,7 +103,8 @@ function ownerRules(client) {
 
 Dia de hoje: ${sched.WEEK[sched.fromIso(hoje).getDay()]}, ${sched.br(hoje)} (${hoje}). Agora são ${sched.nowHM()}.
 Preços: ${servicos}.
-Se o dono disser que vai mudar o horário de um dia ("hoje só vou até as 17h", "amanhã abro às 11h", "sábado não abro"), use definir_horario_do_dia, depois diga em uma frase o horário que ficou valendo e, se houver agendamentos fora dele, liste e pergunte se quer avisar os clientes. Não cancele nada sozinho. Para voltar ao normal, use voltar_horario_normal.
+Se o dono pedir para FECHAR/BLOQUEAR um horário específico ("fecha o horário das 9:30", "bloqueia das 14h às 15h"), use bloquear_horario: o resto do dia continua normal. NUNCA use definir_horario_do_dia para isso, e não pergunte horário de abertura e fim nesse caso. Para desfazer, liberar_horario. Se o dono pedir para agendar um cliente ("agenda o Kauan às 9:30, corte simples"), use agendar_para_cliente (nome, serviço, dia e hora). Nunca diga que não consegue agendar.
+Se o dono disser que vai mudar o horário de um dia INTEIRO ("hoje só vou até as 17h", "amanhã abro às 11h", "sábado não abro"), use definir_horario_do_dia, depois diga em uma frase o horário que ficou valendo e, se houver agendamentos fora dele, liste e pergunte se quer avisar os clientes. Não cancele nada sozinho. Para voltar ao normal, use voltar_horario_normal.
 
 Sobre datas — leia com atenção, isso já causou erro antes:
 - ver_agenda_do_dia, resumo_do_dia e registrar_fechamento aceitam um parâmetro "data" (AAAA-MM-DD) opcional. Se você não passar nada, elas usam HOJE.

@@ -111,8 +111,10 @@ function occupiedSlots(events, barbeiro, ignoreId, minutosPorSlotFn) {
     if (ev.barbeiro !== barbeiro) return;
     if (ev.situacao === "cancelado") return;
     if (ev.id === ignoreId) return;
-    const dur = minutosPorSlotFn(ev.servico);
-    const slots = Math.round(dur / 30);
+    // Duração real do evento (início e fim na agenda) vale mais que a do serviço: cobre bloqueios e
+    // agendamentos que o dono criou à mão com outra duração.
+    const dur = ev.fimHora && ev.hora && toMin(ev.fimHora) > toMin(ev.hora) ? toMin(ev.fimHora) - toMin(ev.hora) : minutosPorSlotFn(ev.servico);
+    const slots = Math.max(1, Math.ceil(dur / 30));
     const times = timesOfDayFromHora(ev.hora, slots);
     times.forEach((t) => set.add(t));
   });

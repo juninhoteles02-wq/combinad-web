@@ -4,6 +4,7 @@
 const gcal = require("./googleCalendar");
 const sched = require("./scheduling");
 const fin = require("./financeiro");
+const { normServico } = require("./tools");
 
 // Resolve qual dia a ferramenta deve usar: o que veio em args.data (validado),
 // ou hoje se o dono não especificou outro dia. Isso é o que faltava antes —
@@ -163,6 +164,7 @@ function buildOwnerTools(client) {
           fecha: { type: "string", description: "Horário em que o último atendimento TERMINA, HH:MM (ex.: 'até as 17h' = 17:00). Omita se o fechamento é o normal." },
           fechado: { type: "boolean", description: "true para não atender o dia inteiro." },
           motivo: { type: "string", description: "Opcional, só para registro." },
+          confirmar_janela_curta: { type: "boolean", description: "Só passe true se o dono confirmou, com todas as letras, que o expediente do dia será mesmo muito curto (menos de 2 horas)." },
         },
       },
       async execute(args) {
@@ -184,6 +186,10 @@ function buildOwnerTools(client) {
         const ini = abre || base.openTime || `${String(base.openHour).padStart(2, "0")}:00`;
         const fim = fecha || base.closeTime || `${String(base.closeHour).padStart(2, "0")}:00`;
         if (!fechado && ini >= fim) throw new Error("A abertura precisa ser antes do fechamento.");
+        const tm = (hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+        if (!fechado && tm(fim) - tm(ini) < 120 && !args.confirmar_janela_curta) {
+          throw new Error(`Isso deixaria o dia com só ${tm(fim) - tm(ini)} minutos de atendimento (${ini} às ${fim}). Se o dono quis bloquear UM horário específico, use bloquear_horario. Se ele quis mesmo um expediente tão curto, confirme com ele e chame de novo com confirmar_janela_curta=true.`);
+        }
         await gcal.salvarHorarioEspecial(client.calendarId, dia, { abre, fecha, fechado, motivo: args.motivo || "" });
 
         // Agendamentos que já existiam e ficaram fora do novo horário (não são cancelados).
@@ -209,6 +215,102 @@ function buildOwnerTools(client) {
         const dia = resolveDia(args, client.timezone);
         const removeu = await gcal.removerHorarioEspecial(client.calendarId, dia);
         return { ok: true, dia: `${sched.WEEK[sched.fromIso(dia).getDay()]} ${sched.br(dia)}`, tinha_horario_especial: removeu };
+      },
+    },
+    {
+      name: "agendar_para_cliente",
+      description: "Marca um horário na agenda para um cliente a pedido do DONO (ex.: 'agenda o Kauan às 9:30, corte simples'). Só marca se o horário estiver livre e dentro do expediente do dia. Serve para cliente do balcão ou que ligou; o cliente não é avisado por WhatsApp.",
+      parameters: {
+        type: "object",
+        properties: {
+          ...DATA_PARAM,
+          hora: { type: "string", description: "Horário de início, HH:MM (horas cheias ou meias)." },
+          servico: { type: "string", enum: Object.keys(client.services) },
+          nome_cliente: { type: "string", description: "Nome do cliente." },
+        },
+        required: ["hora", "servico", "nome_cliente"],
+      },
+      async execute(args) {
+        const dia = sched.checkDay(resolveDia(args, client.timezone), client.businessHours);
+        const m = /^(\d{1,2}):?(\d{2})?$/.exec(String(args.hora || "").trim().replace(/h$/i, ":00"));
+        if (!m) throw new Error("Horário inválido. Use HH:MM (ex.: 09:30).");
+        const hora = `${m[1].padStart(2, "0")}:${m[2] || "00"}`;
+        if (hora.slice(3) !== "00" && hora.slice(3) !== "30") throw new Error("Use horas cheias ou meias (ex.: 09:30).");
+        const servico = normServico(client, args.servico);
+        if (!servico) throw new Error(`Serviço inválido. Opções: ${Object.keys(client.services).join(", ")}.`);
+        let esp;
+        try { esp = (await gcal.listarHorariosEspeciais(client.calendarId))[dia]; } catch (e) { console.error("Não consegui ler horário especial:", e.message); }
+        const H = sched.horasDoDia(sched.horariosDoDia(client.businessHours, dia), esp);
+        if (H.fechado) throw new Error("A barbearia não vai abrir nesse dia.");
+        const minutos = client.services[servico].min;
+        const barbeiro = client.barbers[0];
+        const eventos = await gcal.listEventsForDay(client.calendarId, dia);
+        if (!sched.canFit(dia, barbeiro, hora, minutos, H, eventos, null, client.services)) {
+          throw new Error("Esse horário não está livre (ou está fora do expediente do dia). Veja a agenda do dia e escolha outro.");
+        }
+        const ev = await gcal.createEvent(client.calendarId, { dateISO: dia, hora, minutos, cliente: args.nome_cliente, servico, barbeiro, telefone: "", origem: "balcao" });
+        return { ok: true, dia: `${sched.WEEK[sched.fromIso(dia).getDay()]} ${sched.br(dia)}`, hora: ev.hora, servico, cliente: args.nome_cliente };
+      },
+    },
+    {
+      name: "bloquear_horario",
+      description: "Bloqueia UM horário ou uma faixa de horários de um dia (ex.: 'fecha o horário das 9:30', 'bloqueia das 14h às 15h'): o assistente deixa de oferecer esses horários, e o resto do dia continua normal. NÃO use definir_horario_do_dia para isso. Não mexe em agendamentos que já existem.",
+      parameters: {
+        type: "object",
+        properties: {
+          ...DATA_PARAM,
+          hora_inicio: { type: "string", description: "HH:MM, hora cheia ou meia." },
+          hora_fim: { type: "string", description: "HH:MM em que o bloqueio termina. Se o dono falou de um horário só ('fecha o das 9:30'), omita: bloqueia 30 minutos." },
+          motivo: { type: "string", description: "Opcional, só para registro." },
+        },
+        required: ["hora_inicio"],
+      },
+      async execute(args) {
+        const dia = sched.checkDay(resolveDia(args, client.timezone), client.businessHours);
+        const hm = (v, nome) => {
+          const m = /^(\d{1,2}):?(\d{2})?$/.exec(String(v || "").trim().replace(/h$/i, ":00"));
+          if (!m) throw new Error(`${nome} inválido. Use HH:MM.`);
+          const out = `${m[1].padStart(2, "0")}:${m[2] || "00"}`;
+          if (out.slice(3) !== "00" && out.slice(3) !== "30") throw new Error(`${nome}: use horas cheias ou meias.`);
+          return out;
+        };
+        const ini = hm(args.hora_inicio, "Início");
+        const tm = (x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5));
+        const fim = args.hora_fim ? hm(args.hora_fim, "Fim") : `${String(Math.floor((tm(ini) + 30) / 60)).padStart(2, "0")}:${String((tm(ini) + 30) % 60).padStart(2, "0")}`;
+        if (tm(fim) <= tm(ini)) throw new Error("O fim do bloqueio precisa ser depois do início.");
+        const minutos = tm(fim) - tm(ini);
+        const eventos = await gcal.listEventsForDay(client.calendarId, dia);
+        const conflitos = eventos
+          .filter((e) => e.hora && e.situacao !== "cancelado" && e.origem !== "bloqueio")
+          .filter((e) => { const ei = tm(e.hora), ef = e.fimHora ? tm(e.fimHora) : ei + 30; return ei < tm(fim) && ef > tm(ini); })
+          .map((e) => ({ hora: e.hora, cliente: e.cliente, servico: e.servico }));
+        await gcal.createEvent(client.calendarId, { dateISO: dia, hora: ini, minutos, cliente: args.motivo || "Horário bloqueado", servico: "Bloqueio", barbeiro: client.barbers[0], telefone: "", origem: "bloqueio" });
+        return {
+          ok: true,
+          dia: `${sched.WEEK[sched.fromIso(dia).getDay()]} ${sched.br(dia)}`,
+          bloqueado: `${ini} às ${fim}`,
+          agendamentos_que_ja_existiam_nesse_intervalo: conflitos,
+          aviso: conflitos.length ? "Já havia agendamento nesse intervalo; ele continua marcado. Avise o dono." : "Pronto, esse intervalo não será mais oferecido aos clientes.",
+        };
+      },
+    },
+    {
+      name: "liberar_horario",
+      description: "Desfaz um bloqueio feito com bloquear_horario (ex.: 'libera o horário das 9:30 de novo'). Só remove bloqueios, nunca agendamentos de clientes.",
+      parameters: {
+        type: "object",
+        properties: { ...DATA_PARAM, hora_inicio: { type: "string", description: "HH:MM do início do bloqueio a liberar." } },
+        required: ["hora_inicio"],
+      },
+      async execute(args) {
+        const dia = sched.checkDay(resolveDia(args, client.timezone), client.businessHours);
+        const m = /^(\d{1,2}):?(\d{2})?$/.exec(String(args.hora_inicio || "").trim().replace(/h$/i, ":00"));
+        if (!m) throw new Error("Horário inválido. Use HH:MM.");
+        const hora = `${m[1].padStart(2, "0")}:${m[2] || "00"}`;
+        const eventos = await gcal.listEventsForDay(client.calendarId, dia);
+        const alvo = eventos.filter((e) => e.origem === "bloqueio" && e.hora === hora && e.situacao !== "cancelado");
+        for (const e of alvo) await gcal.cancelEvent(client.calendarId, e.id);
+        return { ok: true, dia: `${sched.WEEK[sched.fromIso(dia).getDay()]} ${sched.br(dia)}`, hora, bloqueios_removidos: alvo.length };
       },
     },
     {
