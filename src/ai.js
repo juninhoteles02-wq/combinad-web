@@ -39,6 +39,13 @@ function ehAnuncio(texto) {
   return t.length > 0 && t.length < 200 && /(vou (verificar|consultar|checar|ver|conferir|buscar)|um (momento|instante)|so um (momento|instante)|aguard[ea]|ja (volto|retorno|te respondo|confirmo))/.test(t);
 }
 
+// Texto que fala de horários livres/disponíveis (com hora citada) como se tivesse consultado a agenda.
+function falaDeHorarios(texto) {
+  const t = String(texto || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const temHora = /\b\d{1,2}(:\d{2}|h\d{0,2})\b/.test(t);
+  return temHora && /(disponiv|livre|livres|vago|vaga|\btemos\b|posso marcar|podemos marcar|quer confirmar|confirmar para|nao temos|sem horario)/.test(t);
+}
+
 // history: [{role: "user"|"assistant", content: "..."}]  (sem o system prompt)
 // tools: array vindo de buildTools()/buildOwnerTools(), cada um com .execute(args)
 async function runConversation({ systemPrompt, history, tools, maxRounds = 6 }) {
@@ -46,6 +53,7 @@ async function runConversation({ systemPrompt, history, tools, maxRounds = 6 }) 
   const messages = [{ role: "system", content: systemPrompt }, ...history];
   let empurrada = false;
   const descartaveis = [];
+  const consultou = new Set(); // ferramentas chamadas neste atendimento
 
   for (let round = 0; round < maxRounds; round++) {
     const res = await criar(messages, tools);
@@ -63,11 +71,21 @@ async function runConversation({ systemPrompt, history, tools, maxRounds = 6 }) 
         messages.push(nota);
         continue;
       }
+      // Falou de horários livres sem consultar a agenda neste atendimento: é chute. Manda consultar de verdade.
+      if (!empurrada && round < maxRounds - 1 && !consultou.has("ver_horarios_livres") && toolByName.has("ver_horarios_livres") && falaDeHorarios(texto)) {
+        empurrada = true;
+        console.log("[IA] resposta sobre horários sem consulta à agenda; pedindo para consultar:", texto.slice(0, 120));
+        const nota = { role: "user", content: "[sistema] Você falou de horários sem consultar a agenda. Chame ver_horarios_livres agora, com o dia e o serviço certos, e responda ao cliente usando só o que ela devolver (nunca ofereça um horário que já passou hoje)." };
+        descartaveis.push(msg, nota);
+        messages.push(nota);
+        continue;
+      }
       return { text: texto, messages: messages.slice(1).filter((m) => !descartaveis.includes(m)) };
     }
 
     for (const call of msg.tool_calls) {
       const tool = toolByName.get(call.function.name);
+      consultou.add(call.function.name);
       let result;
       if (!tool) {
         result = { error: `Ferramenta desconhecida: ${call.function.name}` };
@@ -90,4 +108,4 @@ async function runConversation({ systemPrompt, history, tools, maxRounds = 6 }) 
   return { text: "Desculpa, não consegui terminar agora. Pode repetir sua última mensagem?", messages: messages.slice(1) };
 }
 
-module.exports = { runConversation, ehAnuncio };
+module.exports = { runConversation, ehAnuncio, falaDeHorarios };

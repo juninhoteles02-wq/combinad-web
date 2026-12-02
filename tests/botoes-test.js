@@ -162,3 +162,15 @@ console.log("botoes-test OK");
   assert.deepStrictEqual(limpo, [{ role: "user", content: "oi" }, { role: "assistant", content: "Pronto" }]);
   console.log("OK: histórico sem restos de ferramenta");
 })();
+
+// ---- horário sem consulta à agenda ----
+(() => {
+  const assert = require("assert");
+  const { falaDeHorarios } = require("../src/ai");
+  assert.ok(falaDeHorarios("Hoje, quarta-feira 02/12, temos disponível só das 9:30 às 10:00. Quer confirmar para 02/12 às 9:30?"));
+  assert.ok(falaDeHorarios("Hoje não temos mais horários livres para corte. Quer ver outras datas?") === false);
+  assert.ok(falaDeHorarios("Posso marcar às 15h ou 15h30, qual prefere?"));
+  assert.ok(!falaDeHorarios("Oi! Posso te mostrar os valores ou marcar um horário."));
+  assert.ok(!falaDeHorarios("Show! Corte (R$ 35). Pra qual dia e horário você quer?"));
+  console.log("OK: detecta resposta de horários sem consulta");
+})();
