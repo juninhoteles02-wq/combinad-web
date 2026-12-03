@@ -21,14 +21,15 @@ function ehLimiteDoGoogle(err) {
 
 // Devolve o cliente do Calendar com nova tentativa automática (espera 0,8s, 2,4s, 7,2s) nas chamadas de eventos.
 function comNovaTentativa(calendar) {
+  // Os métodos do googleapis ficam no protótipo (Object.keys não os vê), então listamos pelo nome.
   const eventos = calendar.events;
   const envolto = {};
-  for (const nome of Object.keys(eventos)) {
-    envolto[nome] = typeof eventos[nome] === "function"
-      ? (...args) => comRetry(() => eventos[nome](...args), { tentativas: 4, baseMs: 800, passageiro: ehLimiteDoGoogle })
-      : eventos[nome];
+  for (const nome of ["list", "get", "insert", "patch", "update", "delete", "move", "instances", "quickAdd", "import", "watch"]) {
+    if (typeof eventos[nome] !== "function") continue;
+    const original = eventos[nome].bind(eventos);
+    envolto[nome] = (...args) => comRetry(() => original(...args), { tentativas: 4, baseMs: 800, passageiro: ehLimiteDoGoogle });
   }
-  return { ...calendar, events: envolto };
+  return { calendars: calendar.calendars, events: envolto };
 }
 
 function getCalendarClient() {
@@ -457,6 +458,7 @@ async function removerHorarioEspecial(calendarId, dateISO) {
 }
 
 module.exports = {
+  comNovaTentativa,
   listarHorariosEspeciais,
   salvarHorarioEspecial,
   removerHorarioEspecial,
