@@ -1,3 +1,4 @@
+process.env.PAUSA_LEMBRETES_MS = "0";
 // Teste manual de lógica (não faz parte do projeto entregue). Substitui o
 // Google Calendar real por uma agenda falsa em memória, pra validar as
 // contas de horário sem precisar de credenciais de verdade.
@@ -66,6 +67,8 @@ gcal.listarHorariosEspeciais = async () => ({});
 gcal.salvarNomeCliente = async () => ({ ok: true });
 gcal.salvarFechamentoDia = async () => ({ ok: true });
 gcal.buscarFechamentoDia = async () => null;
+gcal.fechamentosDoPeriodo = async () => ({});
+gcal.eventosPorDia = async (cal, ini, fim) => { const m = {}; events.forEach((e) => { const d = e.raw.start.dateTime.slice(0, 10); if (d >= ini && d <= fim) (m[d] = m[d] || []).push(e); }); return m; };
 let custosSalvos = { id: null, fixos: "", variaveis: "" };
 gcal.buscarCustos = async () => custosSalvos;
 gcal.salvarCustos = async (cal, c) => { custosSalvos = { id: "C1", ...c }; };

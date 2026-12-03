@@ -7,6 +7,10 @@ const { google } = require("googleapis");
 const path = require("path");
 const { env } = require("./config");
 const { comRetry, ehPassageiro } = require("./alerts");
+const { limitador } = require("./fila");
+
+// No máximo 4 chamadas ao Google ao mesmo tempo: rajadas (ex.: lembretes das 18h + respostas) estouram o limite.
+const naVez = limitador(4);
 
 let calendarClientPromise = null;
 
@@ -27,7 +31,7 @@ function comNovaTentativa(calendar) {
   for (const nome of ["list", "get", "insert", "patch", "update", "delete", "move", "instances", "quickAdd", "import", "watch"]) {
     if (typeof eventos[nome] !== "function") continue;
     const original = eventos[nome].bind(eventos);
-    envolto[nome] = (...args) => comRetry(() => original(...args), { tentativas: 4, baseMs: 800, passageiro: ehLimiteDoGoogle });
+    envolto[nome] = (...args) => comRetry(() => naVez(() => original(...args)), { tentativas: 4, baseMs: 800, passageiro: ehLimiteDoGoogle });
   }
   return { calendars: calendar.calendars, events: envolto };
 }
@@ -142,6 +146,9 @@ async function createEvent(calendarId, { dateISO, hora, minutos, cliente, servic
 // aparecer na agenda do dia a dia do Elias. Um evento por telefone.
 const REGISTRO_DATA = "2020-01-01";
 
+// Guarda o id do registro oculto de cada telefone: salvar o histórico passa a ser 1 chamada em vez de 2.
+const idRegistro = new Map(); // `${calendarId}|${telefone}` -> eventId
+
 async function findRegistroCliente(calendarId, telefone) {
   const calendar = await getCalendarClient();
   const res = await calendar.events.list({
@@ -152,6 +159,7 @@ async function findRegistroCliente(calendarId, telefone) {
   });
   const ev = (res.data.items || [])[0];
   if (!ev) return null;
+  idRegistro.set(`${calendarId}|${telefone}`, ev.id);
   const priv = (ev.extendedProperties && ev.extendedProperties.private) || {};
   return { id: ev.id, cliente: priv.cliente || null, priv };
 }
@@ -177,7 +185,7 @@ async function salvarNomeCliente(calendarId, telefone, nome) {
     });
     return;
   }
-  await calendar.events.insert({
+  const novo = await calendar.events.insert({
     calendarId,
     requestBody: {
       summary: "Cadastro de cliente (Combinado)",
@@ -191,6 +199,7 @@ async function salvarNomeCliente(calendarId, telefone, nome) {
       },
     },
   });
+  if (novo && novo.data && novo.data.id) idRegistro.set(`${calendarId}|${telefone}`, novo.data.id);
 }
 
 
@@ -232,13 +241,20 @@ async function salvarHistorico(calendarId, telefone, history) {
   const priv = { tipo: "cadastro_cliente", telefone, hist_n: String(pedacos.length) };
   for (let i = 0; i < HIST_MAX_PEDACOS; i++) priv[`hist_${i}`] = i < pedacos.length ? pedacos[i] : null;
   const calendar = await getCalendarClient();
-  const existente = await findRegistroCliente(calendarId, telefone);
-  if (existente) {
-    await calendar.events.patch({ calendarId, eventId: existente.id, requestBody: { extendedProperties: { private: priv } } });
-    return;
+  const chave = `${calendarId}|${telefone}`;
+  const id = idRegistro.get(chave) || ((await findRegistroCliente(calendarId, telefone)) || {}).id;
+  if (id) {
+    try {
+      await calendar.events.patch({ calendarId, eventId: id, requestBody: { extendedProperties: { private: priv } } });
+      return;
+    } catch (err) {
+      const status = Number(err && (err.status || err.code));
+      if (status !== 404 && status !== 410) throw err;
+      idRegistro.delete(chave); // registro apagado à mão: cria outro abaixo
+    }
   }
   for (const k of Object.keys(priv)) if (priv[k] === null) delete priv[k];
-  await calendar.events.insert({
+  const novo = await calendar.events.insert({
     calendarId,
     requestBody: {
       summary: "Cadastro de cliente (Combinado)",
@@ -250,11 +266,18 @@ async function salvarHistorico(calendarId, telefone, history) {
       extendedProperties: { private: priv },
     },
   });
+  if (novo && novo.data && novo.data.id) idRegistro.set(chave, novo.data.id);
 }
 
 async function carregarHistorico(calendarId, telefone) {
   const registro = await findRegistroCliente(calendarId, telefone);
   return registro ? desempacotarHistorico(registro.priv) : [];
+}
+
+// Histórico e nome salvos numa leitura só (antes eram duas buscas iguais a cada mensagem).
+async function carregarRegistro(calendarId, telefone) {
+  const registro = await findRegistroCliente(calendarId, telefone);
+  return registro ? { historico: desempacotarHistorico(registro.priv), nome: registro.cliente } : { historico: [], nome: null };
 }
 
 // ---------- fechamento do dia (permanente, no Google Calendar) ----------
@@ -315,7 +338,10 @@ async function salvarFechamentoDia(calendarId, dateISO, dados) {
 async function buscarFechamentoDia(calendarId, dateISO) {
   const ev = await findFechamentoDia(calendarId, dateISO);
   if (!ev) return null;
-  const p = (ev.extendedProperties && ev.extendedProperties.private) || {};
+  return lerFechamento((ev.extendedProperties && ev.extendedProperties.private) || {}, dateISO);
+}
+
+function lerFechamento(p, dateISO = p.data) {
   return {
     data: dateISO,
     previsto: Number(p.previsto || 0),
@@ -416,7 +442,20 @@ async function cancelEvent(calendarId, eventId) {
 // tipo=horario_dia e dia=AAAA-MM-DD. O assistente consulta isso antes de oferecer horários.
 const HORARIO_DATA = "2020-01-05";
 
-async function listarHorariosEspeciais(calendarId) {
+// Cache curto: cada mensagem e cada consulta de horário liam isso de novo no Google.
+const ESPECIAIS_MS = 60 * 1000;
+const cacheEspeciais = new Map(); // calendarId -> { em, promessa }
+
+function listarHorariosEspeciais(calendarId) {
+  const c = cacheEspeciais.get(calendarId);
+  if (c && Date.now() - c.em < ESPECIAIS_MS) return c.promessa;
+  const promessa = lerHorariosEspeciais(calendarId);
+  cacheEspeciais.set(calendarId, { em: Date.now(), promessa });
+  promessa.catch(() => cacheEspeciais.delete(calendarId)); // erro não fica guardado
+  return promessa;
+}
+
+async function lerHorariosEspeciais(calendarId) {
   const calendar = await getCalendarClient();
   const res = await calendar.events.list({ calendarId, privateExtendedProperty: ["tipo=horario_dia"], maxResults: 100, showDeleted: false });
   const hoje = new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
@@ -431,6 +470,7 @@ async function listarHorariosEspeciais(calendarId) {
 
 async function salvarHorarioEspecial(calendarId, dateISO, { abre = "", fecha = "", fechado = false, motivo = "" }) {
   const calendar = await getCalendarClient();
+  cacheEspeciais.delete(calendarId);
   const atual = (await listarHorariosEspeciais(calendarId))[dateISO];
   const priv = { tipo: "horario_dia", dia: dateISO, abre, fecha, fechado: fechado ? "1" : "0", motivo: String(motivo).slice(0, 200), atualizadoEm: new Date().toISOString() };
   if (atual) {
@@ -447,18 +487,53 @@ async function salvarHorarioEspecial(calendarId, dateISO, { abre = "", fecha = "
       extendedProperties: { private: priv },
     },
   });
+  cacheEspeciais.delete(calendarId);
 }
 
 async function removerHorarioEspecial(calendarId, dateISO) {
   const calendar = await getCalendarClient();
+  cacheEspeciais.delete(calendarId);
   const atual = (await listarHorariosEspeciais(calendarId))[dateISO];
   if (!atual) return false;
   await calendar.events.delete({ calendarId, eventId: atual.id });
+  cacheEspeciais.delete(calendarId);
   return true;
+}
+
+// ---------- leituras de período numa chamada só (relatórios do dono) ----------
+// Antes, o resumo do mês fazia 2 chamadas por dia (até ~60 seguidas) e estourava o limite do Google.
+async function eventosPorDia(calendarId, inicioISO, fimISO) {
+  const eventos = await listEventsAll(calendarId, `${inicioISO}T00:00:00-03:00`, `${fimISO}T23:59:59-03:00`);
+  const mapa = {};
+  for (const e of eventos) {
+    const dia = e.raw && e.raw.start && e.raw.start.dateTime ? e.raw.start.dateTime.slice(0, 10) : null;
+    if (!dia) continue; // registros internos de dia inteiro
+    (mapa[dia] = mapa[dia] || []).push(e);
+  }
+  return mapa;
+}
+
+async function fechamentosDoPeriodo(calendarId, inicioISO, fimISO) {
+  const calendar = await getCalendarClient();
+  const mapa = {};
+  let pageToken;
+  do {
+    const res = await calendar.events.list({ calendarId, privateExtendedProperty: ["tipo=fechamento_dia"], maxResults: 250, showDeleted: false, pageToken });
+    for (const ev of res.data.items || []) {
+      const p = (ev.extendedProperties && ev.extendedProperties.private) || {};
+      if (!p.data || p.data < inicioISO || p.data > fimISO || ev.status === "cancelled") continue;
+      mapa[p.data] = lerFechamento(p);
+    }
+    pageToken = res.data.nextPageToken;
+  } while (pageToken);
+  return mapa;
 }
 
 module.exports = {
   comNovaTentativa,
+  carregarRegistro,
+  eventosPorDia,
+  fechamentosDoPeriodo,
   listarHorariosEspeciais,
   salvarHorarioEspecial,
   removerHorarioEspecial,

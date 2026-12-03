@@ -5,6 +5,7 @@
 
 const gcal = require("./googleCalendar");
 const sched = require("./scheduling");
+const { comTrava } = require("./fila");
 
 function needServico(client, servico) {
   if (!servico || !String(servico).trim()) {
@@ -147,16 +148,19 @@ function buildTools(client, telefone, ctx) {
         const servico = needServico(client, args.servico);
         const minutos = client.services[servico].min;
         const hora = String(args.hora).slice(0, 5);
-        const events = await gcal.listEventsForDay(client.calendarId, dateISO);
-        const escolhido = normBarbeiro(client, args.barbeiro) ||
-          client.barbers.find((b) => sched.canFit(dateISO, b, hora, minutos, H, events, null, client.services));
-        if (!escolhido || !sched.canFit(dateISO, escolhido, hora, minutos, H, events, null, client.services)) {
-          throw new Error("Esse horário não está livre. Consulte os horários livres de novo.");
-        }
-        const ev = await gcal.createEvent(client.calendarId, {
-          dateISO, hora, minutos,
-          cliente: args.nome_cliente || "Cliente",
-          servico, barbeiro: escolhido, telefone, origem: "assistente",
+        // Conferir e gravar dentro da trava: dois clientes no mesmo horário ao mesmo tempo não viram encaixe duplo.
+        const ev = await comTrava(client.calendarId, async () => {
+          const events = await gcal.listEventsForDay(client.calendarId, dateISO);
+          const escolhido = normBarbeiro(client, args.barbeiro) ||
+            client.barbers.find((b) => sched.canFit(dateISO, b, hora, minutos, H, events, null, client.services));
+          if (!escolhido || !sched.canFit(dateISO, escolhido, hora, minutos, H, events, null, client.services)) {
+            throw new Error("Esse horário não está livre. Consulte os horários livres de novo.");
+          }
+          return gcal.createEvent(client.calendarId, {
+            dateISO, hora, minutos,
+            cliente: args.nome_cliente || "Cliente",
+            servico, barbeiro: escolhido, telefone, origem: "assistente",
+          });
         });
         if (args.nome_cliente) {
           gcal.salvarNomeCliente(client.calendarId, telefone, args.nome_cliente).catch((err) =>
@@ -193,15 +197,17 @@ function buildTools(client, telefone, ctx) {
         const dateISO = sched.checkDay(args.data, client.businessHours);
         const H = await horasDoDia(dateISO);
         const hora = String(args.hora).slice(0, 5);
-        const minutos = client.services[atual.servico].min;
-        const events = await gcal.listEventsForDay(client.calendarId, dateISO);
-        const escolhido = normBarbeiro(client, args.barbeiro) ||
-          (sched.canFit(dateISO, atual.barbeiro, hora, minutos, H, events, atual.id, client.services) ? atual.barbeiro
-            : client.barbers.find((b) => sched.canFit(dateISO, b, hora, minutos, H, events, atual.id, client.services)));
-        if (!escolhido || !sched.canFit(dateISO, escolhido, hora, minutos, H, events, atual.id, client.services)) {
-          throw new Error("Esse horário não está livre.");
-        }
-        const ev = await gcal.moveEvent(client.calendarId, atual.id, { dateISO, hora, minutos, barbeiro: escolhido });
+        const minutos = (client.services[atual.servico] || { min: 30 }).min;
+        const ev = await comTrava(client.calendarId, async () => {
+          const events = await gcal.listEventsForDay(client.calendarId, dateISO);
+          const escolhido = normBarbeiro(client, args.barbeiro) ||
+            (sched.canFit(dateISO, atual.barbeiro, hora, minutos, H, events, atual.id, client.services) ? atual.barbeiro
+              : client.barbers.find((b) => sched.canFit(dateISO, b, hora, minutos, H, events, atual.id, client.services)));
+          if (!escolhido || !sched.canFit(dateISO, escolhido, hora, minutos, H, events, atual.id, client.services)) {
+            throw new Error("Esse horário não está livre.");
+          }
+          return gcal.moveEvent(client.calendarId, atual.id, { dateISO, hora, minutos, barbeiro: escolhido });
+        });
         return { ok: true, ...describe(ev) };
       },
     },

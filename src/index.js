@@ -15,6 +15,7 @@ const metricas = require("./metricas");
 const fin = require("./financeiro");
 const { paginaCadastro } = require("./admin");
 const { ePerguntaDeServico, opcoesServico, eOutrosServicos, nomeDeServico } = require("./botoes");
+const { enfileirar } = require("./fila");
 require("./reminders"); // agenda o lembrete da véspera (node-cron)
 
 const app = express();
@@ -79,7 +80,16 @@ app.post("/webhook", async (req, res) => {
         ).catch((err) => console.error("Erro ao responder mensagem não suportada:", err));
         continue;
       }
-      handleMessage(client, msg.from, msg.text).catch((err) => falhaAoProcessar(client, msg.from, err));
+      // Fila por telefone: mensagens seguidas do mesmo cliente viram um turno só, nunca dois em paralelo.
+      const from = msg.from;
+      enfileirar(`${client.id}|${from}`, msg.text, async (textos) => {
+        const isOwner = client.owner.phone && from === client.owner.phone;
+        // Dono: uma por vez, na ordem (o código de acesso precisa chegar sozinho). Cliente: junta tudo num turno.
+        const turnos = isOwner ? textos : [textos.join("\n")];
+        for (const t of turnos) {
+          await handleMessage(client, from, t).catch((err) => falhaAoProcessar(client, from, err));
+        }
+      });
     }
   } catch (err) {
     console.error("Erro no webhook:", err);
@@ -121,7 +131,9 @@ async function handleClientMessage(client, from, text) {
     // Servidor reiniciou (ou conversa nova): tenta recuperar o contexto salvo.
     convo.historicoCarregado = true;
     try {
-      convo.history = await gcal.carregarHistorico(client.calendarId, from);
+      const reg = await gcal.carregarRegistro(client.calendarId, from);
+      convo.history = reg.historico;
+      convo.nomeSalvo = reg.nome;
     } catch (err) {
       console.error("Não consegui carregar o histórico salvo:", err.message);
     }
@@ -165,7 +177,11 @@ async function handleClientMessage(client, from, text) {
   const agendaTexto = upcoming
     .map((e) => `${e.id}: ${e.servico} com ${e.barbeiro}, ${sched.WEEK[sched.fromIso(e.raw.start.dateTime.slice(0, 10)).getDay()]} ${sched.br(e.raw.start.dateTime.slice(0, 10))} às ${e.hora} (${e.situacao})`)
     .join("; ");
-  const nomeSalvo = upcoming[0]?.cliente || (await gcal.nomeConhecido(client.calendarId, from));
+  // Nome: do agendamento ativo ou do cadastro lido uma vez por conversa (antes era 1 busca no Google por mensagem).
+  if (convo.nomeSalvo === undefined) {
+    try { convo.nomeSalvo = await gcal.nomeConhecido(client.calendarId, from); } catch (err) { convo.nomeSalvo = null; }
+  }
+  const nomeSalvo = upcoming[0]?.cliente || convo.nomeSalvo;
 
   const lembreteId = lembretePendente(convo.lastReminderEventId, upcoming);
 
@@ -319,6 +335,37 @@ function trimHistory(messages) {
 
 app.get("/", (req, res) => res.send("Combinado está de pé."));
 
+// ---------- autoteste: a agenda responde de verdade? ----------
+// Um deploy quebrado (ex.: 3/12, "calendar.events.list is not a function") deixava o robô no ar,
+// mas sem responder ninguém, e só aparecia quando um cliente escrevia. Agora:
+//  - ao iniciar, o servidor faz uma leitura real da agenda e alerta na hora se falhar;
+//  - /saude devolve 503 enquanto a agenda não responde. Com "Health Check Path = /saude" no Render,
+//    um deploy novo quebrado nem entra no ar: o Render mantém a versão anterior.
+// O resultado fica guardado por 10 min para não gastar o limite do Google.
+const saude = { ok: false, em: 0, erro: "ainda não testado", rodando: null };
+async function autoteste() {
+  if (saude.rodando) return saude.rodando;
+  saude.rodando = (async () => {
+    try {
+      const client = CLIENTS.find((c) => c.calendarId);
+      if (!client) throw new Error("nenhum cliente com agenda configurada");
+      await gcal.listarHorariosEspeciais(client.calendarId);
+      await gcal.listEventsForDay(client.calendarId, sched.isoToday());
+      Object.assign(saude, { ok: true, em: Date.now(), erro: "" });
+    } catch (err) {
+      Object.assign(saude, { ok: false, em: Date.now(), erro: (err && err.message) || String(err) });
+    }
+    return saude;
+  })();
+  saude.rodando.finally(() => { saude.rodando = null; });
+  return saude.rodando;
+}
+app.get("/saude", async (req, res) => {
+  const velho = Date.now() - saude.em > (saude.ok ? 10 * 60 * 1000 : 30 * 1000);
+  if (velho) await autoteste();
+  res.status(saude.ok ? 200 : 503).send(saude.ok ? "ok" : `agenda sem resposta: ${saude.erro}`);
+});
+
 // Teste manual do alerta de falhas. Só funciona se ALERT_TEST_KEY estiver definida no
 // ambiente e a chave da URL for igual. Manda um alerta de verdade para o ALERT_PHONE e
 // diz na tela se o WhatsApp aceitou. Não mexe em nenhum dado.
@@ -380,4 +427,8 @@ app.post("/admin/cadastro", async (req, res) => {
 app.listen(env.port, () => {
   console.log(`Combinado rodando na porta ${env.port}`);
   if (env.alertOnBoot) alerts.notify("início do servidor (reinício ou volta do sono)", { erro: "" });
+  autoteste().then((r) => {
+    if (r.ok) console.log("[SAUDE] agenda respondeu no início");
+    else alerts.notify("autoteste ao iniciar: a agenda não respondeu (o robô não vai conseguir atender)", { erro: new Error(r.erro), forcar: true });
+  });
 });

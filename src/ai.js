@@ -8,7 +8,9 @@ const OpenAI = require("openai");
 const { env } = require("./config");
 const alerts = require("./alerts");
 
-const client = new OpenAI({ apiKey: env.openaiKey });
+// Sem limite, uma chamada travada deixava o cliente esperando minutos (o padrão da biblioteca é 10 min).
+// 45s por tentativa, até 2 novas tentativas automáticas em erro passageiro (429/5xx/rede).
+const client = new OpenAI({ apiKey: env.openaiKey, timeout: 45 * 1000, maxRetries: 2 });
 
 function toOpenAiTools(tools) {
   return tools.map((t) => ({

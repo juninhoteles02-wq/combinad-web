@@ -3,6 +3,7 @@
 
 const gcal = require("./googleCalendar");
 const sched = require("./scheduling");
+const { comTrava } = require("./fila");
 const fin = require("./financeiro");
 const { normServico } = require("./tools");
 
@@ -82,8 +83,13 @@ function buildOwnerTools(client) {
         const diasNaoFechados = [];
         let estimadoNaoFechado = 0;
 
+        // Duas leituras para o período inteiro (antes eram até 2 por dia e estourava o limite do Google).
+        const [fechamentos, porDia] = await Promise.all([
+          gcal.fechamentosDoPeriodo(client.calendarId, inicio, today),
+          gcal.eventosPorDia(client.calendarId, inicio, today),
+        ]);
         for (const dia of dias) {
-          const fechamento = await gcal.buscarFechamentoDia(client.calendarId, dia);
+          const fechamento = fechamentos[dia];
           if (fechamento) {
             confirmado += fechamento.real;
             atendidosConfirmados += fechamento.atendidos;
@@ -91,7 +97,7 @@ function buildOwnerTools(client) {
             continue;
           }
           if (!sched.isOpenDay(dia, client.businessHours)) continue;
-          const events = await gcal.listEventsForDay(client.calendarId, dia);
+          const events = porDia[dia] || [];
           const ativos = events.filter((e) => e.situacao !== "cancelado");
           if (ativos.length === 0) continue;
           estimadoNaoFechado += ativos.reduce((t, e) => t + (client.services[e.servico]?.price || 0), 0);
@@ -140,11 +146,15 @@ function buildOwnerTools(client) {
         const diasPassados = diasMes.filter((d) => d <= hoje);
 
         let faturamento = 0; const porServico = {}; const naoFechados = [];
+        const [fechamentos, porDia] = await Promise.all([
+          gcal.fechamentosDoPeriodo(client.calendarId, inicio, hoje),
+          gcal.eventosPorDia(client.calendarId, inicio, hoje),
+        ]);
         for (const dia of diasPassados) {
-          const f = await gcal.buscarFechamentoDia(client.calendarId, dia);
-          if (!f) { if ((await gcal.listEventsForDay(client.calendarId, dia)).some((e) => e.situacao !== "cancelado")) naoFechados.push(dia); continue; }
+          const f = fechamentos[dia];
+          if (!f) { if ((porDia[dia] || []).some((e) => e.situacao !== "cancelado")) naoFechados.push(dia); continue; }
           faturamento += f.real;
-          const evs = (await gcal.listEventsForDay(client.calendarId, dia)).filter((e) => e.situacao !== "cancelado" && e.situacao !== "faltou");
+          const evs = (porDia[dia] || []).filter((e) => e.situacao !== "cancelado" && e.situacao !== "faltou");
           evs.forEach((e) => { porServico[e.servico] = (porServico[e.servico] || 0) + 1; });
           (f.encaixes || []).forEach((e) => { porServico[e.servico] = (porServico[e.servico] || 0) + e.quantidade; });
         }
@@ -244,13 +254,15 @@ function buildOwnerTools(client) {
         if (H.fechado) throw new Error("A barbearia não vai abrir nesse dia.");
         const minutos = client.services[servico].min;
         const barbeiro = client.barbers[0];
-        const eventos = await gcal.listEventsForDay(client.calendarId, dia);
-        // O dono pode registrar atendimento de hoje que já passou (ex.: o cliente das 9:30 que já foi atendido):
-// a data "0000-00-00" desliga só a checagem de "horário que já passou"; expediente e conflitos continuam valendo.
-        if (!sched.canFit("0000-00-00", barbeiro, hora, minutos, H, eventos, null, client.services)) {
-          throw new Error("Esse horário não está livre (ou está fora do expediente do dia). Veja a agenda do dia e escolha outro.");
-        }
-        const ev = await gcal.createEvent(client.calendarId, { dateISO: dia, hora, minutos, cliente: args.nome_cliente, servico, barbeiro, telefone: "", origem: "balcao" });
+        const ev = await comTrava(client.calendarId, async () => {
+          const eventos = await gcal.listEventsForDay(client.calendarId, dia);
+          // O dono pode registrar atendimento de hoje que já passou (ex.: o cliente das 9:30 que já foi atendido):
+          // a data "0000-00-00" desliga só a checagem de "horário que já passou"; expediente e conflitos continuam valendo.
+          if (!sched.canFit("0000-00-00", barbeiro, hora, minutos, H, eventos, null, client.services)) {
+            throw new Error("Esse horário não está livre (ou está fora do expediente do dia). Veja a agenda do dia e escolha outro.");
+          }
+          return gcal.createEvent(client.calendarId, { dateISO: dia, hora, minutos, cliente: args.nome_cliente, servico, barbeiro, telefone: "", origem: "balcao" });
+        });
         return { ok: true, dia: `${sched.WEEK[sched.fromIso(dia).getDay()]} ${sched.br(dia)}`, hora: ev.hora, servico, cliente: args.nome_cliente };
       },
     },
@@ -281,12 +293,15 @@ function buildOwnerTools(client) {
         const fim = args.hora_fim ? hm(args.hora_fim, "Fim") : `${String(Math.floor((tm(ini) + 30) / 60)).padStart(2, "0")}:${String((tm(ini) + 30) % 60).padStart(2, "0")}`;
         if (tm(fim) <= tm(ini)) throw new Error("O fim do bloqueio precisa ser depois do início.");
         const minutos = tm(fim) - tm(ini);
+        const conflitos = await comTrava(client.calendarId, async () => {
         const eventos = await gcal.listEventsForDay(client.calendarId, dia);
-        const conflitos = eventos
+        const lista = eventos
           .filter((e) => e.hora && e.situacao !== "cancelado" && e.origem !== "bloqueio")
           .filter((e) => { const ei = tm(e.hora), ef = e.fimHora ? tm(e.fimHora) : ei + 30; return ei < tm(fim) && ef > tm(ini); })
           .map((e) => ({ hora: e.hora, cliente: e.cliente, servico: e.servico }));
         await gcal.createEvent(client.calendarId, { dateISO: dia, hora: ini, minutos, cliente: args.motivo || "Horário bloqueado", servico: "Bloqueio", barbeiro: client.barbers[0], telefone: "", origem: "bloqueio" });
+        return lista;
+        });
         return {
           ok: true,
           dia: `${sched.WEEK[sched.fromIso(dia).getDay()]} ${sched.br(dia)}`,

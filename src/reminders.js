@@ -18,6 +18,8 @@ const wa = require("./whatsapp");
 const alerts = require("./alerts");
 const { getClientConvo } = require("./state");
 
+const PAUSA_ENTRE_LEMBRETES_MS = Number(process.env.PAUSA_LEMBRETES_MS || 20000);
+
 function tomorrowISO() {
   const hoje = sched.fromIso(sched.isoToday());
   const d = new Date(hoje);
@@ -54,6 +56,8 @@ async function sendRemindersForClient(client) {
       }
       console.log(`Lembrete enviado para ${ev.cliente} (${ev.telefone}) - ${client.displayName}`);
     }
+    // Espaça os envios: as respostas dos clientes chegam espalhadas em vez de todas no mesmo minuto.
+    await new Promise((r) => setTimeout(r, PAUSA_ENTRE_LEMBRETES_MS));
   }
 }
 
