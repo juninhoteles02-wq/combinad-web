@@ -174,3 +174,16 @@ console.log("botoes-test OK");
   assert.ok(!falaDeHorarios("Show! Corte (R$ 35). Pra qual dia e horário você quer?"));
   console.log("OK: detecta resposta de horários sem consulta");
 })();
+
+// ---- "Corte + Barba" num texto não é pergunta de serviço ----
+(() => {
+  const assert = require("assert");
+  const { ePerguntaDeServico } = require("../src/botoes");
+  const { getClientById } = require("../src/config");
+  const sv = getClientById("elias").services;
+  assert.ok(!ePerguntaDeServico("Sábado, 05/12, às 9h está livre para Corte + Barba. Quer confirmar?", sv));
+  assert.ok(!ePerguntaDeServico("Perfeito! Corte + Barba no sábado. Qual horário prefere?", sv));
+  assert.ok(ePerguntaDeServico("Qual serviço você quer?", sv));
+  assert.ok(ePerguntaDeServico("Temos Corte, Barba e Acabamentos. Qual você quer?", sv));
+  console.log("OK: 'Corte + Barba' não dispara a tabela por engano");
+})();

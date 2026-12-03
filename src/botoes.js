@@ -12,7 +12,16 @@ function ePerguntaDeServico(texto, services) {
   if (!t.includes("?")) return false;
   if (/(agendad|confirmad|marcad|cancelad|remarcad)/.test(t)) return false; // confirmação, não pergunta
   const perguntaDireta = /(qual|que|quais) (servico|tipo de servico)|o que (voce )?(vai|quer|deseja|gostaria)|que servico/.test(t);
-  const nomes = Object.keys(services || {}).filter((n) => t.includes(semAcento(n))).length;
+  // Conta serviços DIFERENTES citados: "Corte + Barba" contém "Corte" e "Barba", mas é um serviço só.
+  // Começa pelos nomes mais longos e apaga cada um do texto depois de contar.
+  let resto = t;
+  let nomes = 0;
+  for (const n of Object.keys(services || {}).map(semAcento).sort((a, b) => b.length - a.length)) {
+    if (resto.includes(n)) { nomes++; resto = resto.split(n).join(" "); }
+  }
+  // Texto que já fala de dia e horário ("sábado às 9h está livre... confirma?") é conversa de agendamento.
+  const falaDeHorario = /\b\d{1,2}(:\d{2}|h\d{0,2})\b/.test(t);
+  if (falaDeHorario && !perguntaDireta) return false;
   return perguntaDireta || (t.includes("servico") && nomes >= 2) || nomes >= 3;
 }
 

@@ -232,6 +232,7 @@ async function handleClientMessage(client, from, text) {
   gcal.salvarHistorico(client.calendarId, from, convo.history).catch((err) => console.error("Não consegui salvar o histórico:", err.message));
   if (finalText && !botoesEnviados && ePerguntaDeServico(finalText, client.services)) {
     // A IA perguntou o serviço em texto: troca pelos botões.
+    console.log("[IA] pergunta de serviço trocada por botões:", finalText.slice(0, 160));
     await ctx.enviarOpcoesServico();
   } else if (finalText) {
     // A IA escreveu algo: manda normal (cobre também o caso raro de ela
