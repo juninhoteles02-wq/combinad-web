@@ -6,8 +6,30 @@
 const { google } = require("googleapis");
 const path = require("path");
 const { env } = require("./config");
+const { comRetry, ehPassageiro } = require("./alerts");
 
 let calendarClientPromise = null;
+
+// "Rate Limit Exceeded" do Google (403/429, ou quota por minuto) passa sozinho em alguns segundos:
+// vários lembretes e respostas de clientes ao mesmo tempo (ex.: às 18h) podem estourar o limite.
+function ehLimiteDoGoogle(err) {
+  if (ehPassageiro(err)) return true;
+  const status = Number(err && (err.status || err.code || (err.response && err.response.status)));
+  const texto = `${(err && err.message) || ""} ${JSON.stringify((err && err.errors) || (err && err.response && err.response.data) || "")}`;
+  return (status === 403 || status === 429) && /rate ?limit|quota|userRateLimit|too many requests/i.test(texto);
+}
+
+// Devolve o cliente do Calendar com nova tentativa automática (espera 0,8s, 2,4s, 7,2s) nas chamadas de eventos.
+function comNovaTentativa(calendar) {
+  const eventos = calendar.events;
+  const envolto = {};
+  for (const nome of Object.keys(eventos)) {
+    envolto[nome] = typeof eventos[nome] === "function"
+      ? (...args) => comRetry(() => eventos[nome](...args), { tentativas: 4, baseMs: 800, passageiro: ehLimiteDoGoogle })
+      : eventos[nome];
+  }
+  return { ...calendar, events: envolto };
+}
 
 function getCalendarClient() {
   if (!calendarClientPromise) {
@@ -17,7 +39,7 @@ function getCalendarClient() {
       scopes: ["https://www.googleapis.com/auth/calendar"],
     });
     calendarClientPromise = auth.getClient().then(
-      (authClient) => google.calendar({ version: "v3", auth: authClient })
+      (authClient) => comNovaTentativa(google.calendar({ version: "v3", auth: authClient }))
     );
   }
   return calendarClientPromise;

@@ -109,3 +109,15 @@ async function run() {
 }
 
 run().catch((err) => { console.error("FALHOU:", err); process.exit(1); });
+
+// --- Rate Limit do Google Calendar (403) é passageiro e tenta de novo ---
+(async () => {
+  const { ehPassageiro, comRetry } = require("../src/alerts");
+  const err = Object.assign(new Error("Rate Limit Exceeded"), { code: 403 });
+  if (!ehPassageiro(err)) throw new Error("403 Rate Limit Exceeded deveria ser passageiro");
+  if (ehPassageiro(Object.assign(new Error("Forbidden"), { code: 403 }))) throw new Error("403 comum não é passageiro");
+  let n = 0;
+  const r = await comRetry(async () => { if (++n < 3) throw err; return "ok"; }, { baseMs: 1 });
+  if (r !== "ok" || n !== 3) throw new Error("retry falhou");
+  console.log("ok: rate limit do Google tenta de novo");
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -135,6 +135,7 @@ function ehPassageiro(err) {
   const status = Number(err.status || err.code || (err.response && err.response.status));
   if (status === 429 || (status >= 500 && status < 600)) return true;
   const msg = String(err.message || "");
+  if (status === 403 && /rate ?limit|userRateLimit|too many requests/i.test(msg)) return true; // limite por minuto do Google
   return /fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|socket hang up|network/i.test(msg);
 }
 
