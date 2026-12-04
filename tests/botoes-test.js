@@ -187,3 +187,11 @@ console.log("botoes-test OK");
   assert.ok(ePerguntaDeServico("Temos Corte, Barba e Acabamentos. Qual você quer?", sv));
   console.log("OK: 'Corte + Barba' não dispara a tabela por engano");
 })();
+{
+  const { falaDeHorarios } = require("../src/ai");
+  const assert = require("assert");
+  assert(falaDeHorarios("Infelizmente a barbearia não vai abrir no dia 30/12."));
+  assert(falaDeHorarios("Nesse dia estaremos fechados por causa do feriado."));
+  assert(!falaDeHorarios("Show! Qual serviço você quer?"));
+  console.log("ok: 'não abre' sem consultar a agenda é barrado");
+}
