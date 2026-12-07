@@ -195,3 +195,12 @@ console.log("botoes-test OK");
   assert(!falaDeHorarios("Show! Qual serviço você quer?"));
   console.log("ok: 'não abre' sem consultar a agenda é barrado");
 }
+{
+  const { falaDeHorarios } = require("../src/ai");
+  const assert = require("assert");
+  assert(falaDeHorarios("O dia 19 não está dentro dos próximos dias de atendimento que temos disponíveis. Por favor, envie uma data entre 08/12 e 15/12."));
+  const sched = require("../src/scheduling");
+  const cal = sched.calendario({ openDay: 2, closeDay: 6 }, 60);
+  assert(cal.split("; ").length === 60 && /= \d{4}-\d{2}-\d{2}/.test(cal));
+  console.log("ok: data distante não é recusada e calendário de 60 dias");
+}

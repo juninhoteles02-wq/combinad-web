@@ -84,6 +84,21 @@ function nextOpenDays(hours, n = 6, tz = "America/Sao_Paulo") {
   return out;
 }
 
+// Calendário dos próximos N dias (todos, abertos ou não), para a IA não calcular dia da semana de cabeça.
+// Ex.: "sáb 19/12 = 2026-12-19 (fechado)".
+const CURTO = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+function calendario(hours, n = 60, tz = "America/Sao_Paulo") {
+  const out = [];
+  const start = fromIso(isoToday(tz));
+  for (let i = 0; i < n; i++) {
+    const d = new Date(start);
+    d.setDate(start.getDate() + i);
+    const iso = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    out.push(`${CURTO[d.getDay()]} ${pad(d.getDate())}/${pad(d.getMonth() + 1)} = ${iso}${isOpenDay(iso, hours) ? "" : " (fechado)"}`);
+  }
+  return out.join("; ");
+}
+
 // Lança erro com mensagem amigável (a IA repassa isso pro cliente) se a data
 // não servir; devolve a data validada (string) se estiver tudo certo.
 function checkDay(dateISO, hours, tz = "America/Sao_Paulo") {
@@ -187,7 +202,7 @@ function daysBetween(startISO, endISO) {
 module.exports = {
   WEEK, WEEK_S,
   isoToday, nowHM, fromIso, br,
-  isOpenDay, isLunch, timesOfDay, horasDoDia, horariosDoDia, nextOpenDays,
+  isOpenDay, isLunch, timesOfDay, horasDoDia, horariosDoDia, nextOpenDays, calendario,
   checkDay, isPast, occupiedSlots, canFit, timesOfDayFromHora,
   startOfWeek, startOfMonth, daysBetween,
 };

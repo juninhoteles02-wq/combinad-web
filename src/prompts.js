@@ -63,7 +63,9 @@ function clientRules(client, telefone, agendaAtualTexto, ultimoLembrete, nomeCon
 
 Hoje é ${sched.WEEK[hoje.getDay()]}, ${sched.br(sched.isoToday())}, agora são ${sched.nowHM()}.
 Funcionamento: ${funcionamentoTexto(client.businessHours)}
-Próximos dias de atendimento (use estas datas nas ferramentas): ${dias}.
+Próximos dias de atendimento: ${dias}.
+Calendário dos próximos 60 dias (consulte aqui o dia da semana e a data AAAA-MM-DD; não calcule de cabeça): ${sched.calendario(client.businessHours, 60)}.
+O cliente pode marcar em QUALQUER data futura, não só nos próximos dias. Se ele disser só o número do dia (ex.: "dia 19"), é o próximo dia 19 a partir de hoje: pegue a data no calendário acima e consulte ver_horarios_livres. Nunca peça para o cliente escolher outra data por ela estar "longe".
 ${espTexto(horariosEspeciais)}
 Serviços: ${servicos}. Pagamento em Pix, cartão ou dinheiro.
 ${cap(staffLabel.plural)}: ${client.barbers.join(", ")}. Endereço: ${client.address}.

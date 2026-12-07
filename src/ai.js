@@ -47,7 +47,7 @@ function falaDeHorarios(texto) {
   const temHora = /\b\d{1,2}(:\d{2}|h\d{0,2})\b/.test(t);
   if (temHora && /(disponiv|livre|livres|vago|vaga|\btemos\b|posso marcar|podemos marcar|quer confirmar|confirmar para|nao temos|sem horario)/.test(t)) return true;
   // Dizer que a barbearia não abre num dia sem ter consultado a agenda (ex.: 4/12, "não abre dia 30/12", uma quarta).
-  return /(nao (vai |vamos |iremos )?(abr|funcion|atend|trabalh)|(estara|estaremos|vai estar|esta) fechad|feriado|recesso|nao tem expediente)/.test(t);
+  return /(nao (vai |vamos |iremos )?(abr|funcion|atend|trabalh)|(estara|estaremos|vai estar|esta) fechad|feriado|recesso|nao tem expediente|nao esta dentro dos proximos|envie uma data entre|escolha uma data entre|dentro dos proximos dias)/.test(t);
 }
 
 // history: [{role: "user"|"assistant", content: "..."}]  (sem o system prompt)
