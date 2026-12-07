@@ -61,7 +61,7 @@ function clientRules(client, telefone, agendaAtualTexto, ultimoLembrete, nomeCon
 
   return `Você é o assistente virtual de ${client.displayName} e está atendendo um cliente pelo WhatsApp. O dono não participa da conversa: você resolve tudo sozinho usando as ferramentas.
 
-Hoje é ${sched.WEEK[hoje.getDay()]}, ${sched.br(sched.isoToday())}, agora são ${sched.nowHM()}.
+Hoje é ${sched.WEEK[sched.fromIso(sched.isoToday()).getDay()]}, ${sched.br(sched.isoToday())} (${sched.isoToday()}), agora são ${sched.nowHM()}.
 Funcionamento: ${funcionamentoTexto(client.businessHours)}
 Próximos dias de atendimento: ${dias}.
 Calendário dos próximos 60 dias (consulte aqui o dia da semana e a data AAAA-MM-DD; não calcule de cabeça): ${sched.calendario(client.businessHours, 60)}.

@@ -99,6 +99,17 @@ function calendario(hours, n = 60, tz = "America/Sao_Paulo") {
   return out.join("; ");
 }
 
+// Próxima data (hoje ou depois) com esse dia do mês: "dia 19" em 07/12 -> 2026-12-19; em 20/12 -> 2027-01-19.
+function proximoDiaDoMes(dia, tz = "America/Sao_Paulo") {
+  const hoje = fromIso(isoToday(tz));
+  for (let m = 0; m < 14; m++) {
+    const d = new Date(hoje.getFullYear(), hoje.getMonth() + m, dia);
+    if (d.getDate() !== dia) continue; // mês sem esse dia (ex.: 31)
+    if (d >= hoje) return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+  return isoToday(tz);
+}
+
 // Lança erro com mensagem amigável (a IA repassa isso pro cliente) se a data
 // não servir; devolve a data validada (string) se estiver tudo certo.
 function checkDay(dateISO, hours, tz = "America/Sao_Paulo") {
@@ -106,11 +117,15 @@ function checkDay(dateISO, hours, tz = "America/Sao_Paulo") {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateISO)) {
     throw new Error("Data deve estar no formato AAAA-MM-DD.");
   }
-  if (!isOpenDay(dateISO, hours)) {
-    throw new Error(`A barbearia não abre ${WEEK[fromIso(dateISO).getDay()]}. Dias de atendimento: ${WEEK[hours.openDay]} a ${WEEK[hours.closeDay]}.`);
+  // Data passada vem antes de "não abre": em 7/12 a IA mandou 2026-01-19 (ano/mês errados) para "dia 19"
+  // e respondeu ao cliente que 19/12 era segunda. Aqui o erro já aponta a data certa.
+  const hoje = isoToday(tz);
+  if (dateISO < hoje) {
+    const certa = proximoDiaDoMes(Number(dateISO.slice(8, 10)), tz);
+    throw new Error(`DATA ERRADA: ${dateISO} já passou (hoje é ${hoje}). Se o cliente falou "dia ${Number(dateISO.slice(8, 10))}", a data certa é ${certa} (${WEEK[fromIso(certa).getDay()]}). Chame a ferramenta de novo com ${certa}; não diga nada ao cliente sobre este erro.`);
   }
-  if (dateISO < isoToday(tz)) {
-    throw new Error("Essa data já passou.");
+  if (!isOpenDay(dateISO, hours)) {
+    throw new Error(`A barbearia não abre ${WEEK[fromIso(dateISO).getDay()]} (${br(dateISO)}). Dias de atendimento: ${WEEK[hours.openDay]} a ${WEEK[hours.closeDay]}.`);
   }
   return dateISO;
 }
@@ -202,7 +217,7 @@ function daysBetween(startISO, endISO) {
 module.exports = {
   WEEK, WEEK_S,
   isoToday, nowHM, fromIso, br,
-  isOpenDay, isLunch, timesOfDay, horasDoDia, horariosDoDia, nextOpenDays, calendario,
+  isOpenDay, isLunch, timesOfDay, horasDoDia, horariosDoDia, nextOpenDays, calendario, proximoDiaDoMes,
   checkDay, isPast, occupiedSlots, canFit, timesOfDayFromHora,
   startOfWeek, startOfMonth, daysBetween,
 };

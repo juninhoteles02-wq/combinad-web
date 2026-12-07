@@ -64,3 +64,13 @@ const prox = s.nextOpenDays(H, 6);
 assert.strictEqual(prox.length, 6);
 prox.forEach((d) => assert(s.isOpenDay(d, H)));
 console.log("scheduling-test OK");
+{
+  const assert = require("assert");
+  const s = require("../src/scheduling");
+  const hoje = s.isoToday();
+  let msg = "";
+  try { s.checkDay("2026-01-19", { openDay: 2, closeDay: 6 }); } catch (e) { msg = e.message; }
+  if (hoje > "2026-01-19") assert(/DATA ERRADA/.test(msg) && msg.includes(s.proximoDiaDoMes(19)), msg);
+  assert(s.proximoDiaDoMes(19) >= hoje && s.proximoDiaDoMes(19).endsWith("-19"));
+  console.log("ok: data passada aponta a próxima data certa");
+}
