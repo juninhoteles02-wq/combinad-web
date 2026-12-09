@@ -40,8 +40,8 @@ const CLIENTS = [
       openDay: 2, closeDay: 6, openHour: 9, closeHour: 20, lunchStart: 12, lunchEnd: 13,
       dias: {
         2: { abre: "09:00", fecha: "17:00", almoco: ["12:00", "13:00"] }, // terça
-        3: { abre: "09:00", fecha: "17:00", almoco: ["12:00", "13:00"] }, // quarta
-        4: { abre: "09:00", fecha: "17:00", almoco: ["12:00", "13:00"] }, // quinta
+        3: { abre: "09:00", fecha: "19:00", almoco: ["12:00", "13:00"] }, // quarta
+        4: { abre: "09:00", fecha: "19:00", almoco: ["12:00", "13:00"] }, // quinta
         5: { abre: "10:00", fecha: "20:00", almoco: ["12:00", "13:00"] }, // sexta
         6: { abre: "09:00", fecha: "18:00", almoco: ["12:30", "13:00"] }, // sábado
       },
