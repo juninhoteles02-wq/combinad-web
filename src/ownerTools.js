@@ -27,6 +27,26 @@ function buildOwnerTools(client) {
     },
   };
 
+  const lerHora = (v) => {
+    const m = /^(\d{1,2}):?(\d{2})?$/.exec(String(v || "").trim().replace(/h$/i, ":00"));
+    if (!m) throw new Error("Horário inválido. Use HH:MM (ex.: 13:30).");
+    const out = `${m[1].padStart(2, "0")}:${m[2] || "00"}`;
+    if (out.slice(3) !== "00" && out.slice(3) !== "30") throw new Error("Use horas cheias ou meias (ex.: 13:30).");
+    return out;
+  };
+  const semAc = (t) => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  // Acha UM agendamento de cliente pelo horário e/ou nome; se houver mais de um, pede para o dono escolher.
+  async function acharAgendamento(dia, horaTxt, nome) {
+    if (!horaTxt && !nome) throw new Error("Diga o horário ou o nome do cliente.");
+    const hora = horaTxt ? lerHora(horaTxt) : null;
+    const eventos = (await gcal.listEventsForDay(client.calendarId, dia)).filter((e) => e.hora && e.situacao !== "cancelado" && e.origem !== "bloqueio");
+    let achados = eventos.filter((e) => (!hora || e.hora === hora) && (!nome || semAc(e.cliente).includes(semAc(nome)) || semAc(nome).includes(semAc(e.cliente))));
+    if (achados.length === 0 && hora) achados = eventos.filter((e) => e.hora === hora);
+    if (achados.length === 0) throw new Error(`Não achei agendamento ${nome ? `de ${nome} ` : ""}${hora ? `às ${hora} ` : ""}em ${sched.br(dia)}. Agenda do dia: ${eventos.map((e) => `${e.hora} ${e.cliente}`).join(", ") || "vazia"}.`);
+    if (achados.length > 1) throw new Error(`Achei mais de um: ${achados.map((e) => `${e.hora} ${e.cliente} (${e.servico})`).join("; ")}. Pergunte ao dono qual.`);
+    return achados[0];
+  }
+
   const todas = [
     {
       name: "ver_agenda_do_dia",
@@ -268,6 +288,61 @@ function buildOwnerTools(client) {
           return gcal.createEvent(client.calendarId, { dateISO: dia, hora, minutos, cliente: args.nome_cliente, servico, barbeiro, telefone: "", origem: "balcao" });
         });
         return { ok: true, dia: `${sched.WEEK[sched.fromIso(dia).getDay()]} ${sched.br(dia)}`, hora: ev.hora, servico, cliente: args.nome_cliente };
+      },
+    },
+    {
+      name: "remarcar_cliente",
+      description: "MUDA o horário (ou o dia) de um agendamento que JÁ EXISTE, a pedido do DONO (ex.: 'troca o cliente das 15:30 pra 13:30', 'passa o Mizrahi pra 13:30'). Move o mesmo agendamento: não cria outro. Use sempre isto para trocar horário; NUNCA use agendar_para_cliente para trocar. O cliente não é avisado por WhatsApp.",
+      parameters: {
+        type: "object",
+        properties: {
+          ...DATA_PARAM,
+          hora_atual: { type: "string", description: "HH:MM em que o cliente está marcado hoje (ou no dia informado)." },
+          nome_cliente: { type: "string", description: "Nome do cliente, se o dono disse. Ajuda quando há dúvida." },
+          nova_hora: { type: "string", description: "HH:MM do novo horário." },
+          nova_data: { type: "string", description: "AAAA-MM-DD, só se mudar de dia. Omita para o mesmo dia." },
+        },
+        required: ["nova_hora"],
+      },
+      async execute(args) {
+        const dia = resolveDia(args, client.timezone);
+        const ev = await acharAgendamento(dia, args.hora_atual, args.nome_cliente);
+        const novoDia = args.nova_data ? sched.checkDay(String(args.nova_data).trim(), client.businessHours) : dia;
+        const hora = lerHora(args.nova_hora);
+        let esp;
+        try { esp = (await gcal.listarHorariosEspeciais(client.calendarId))[novoDia]; } catch (e) { console.error("Não consegui ler horário especial:", e.message); }
+        const H = sched.horasDoDia(sched.horariosDoDia(client.businessHours, novoDia), esp);
+        if (H.fechado) throw new Error("A barbearia não vai abrir nesse dia.");
+        const tmin = (x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5));
+        const minutos = ev.fimHora ? tmin(ev.fimHora) - tmin(ev.hora) : ((client.services[ev.servico] || {}).min || 30);
+        const barbeiro = ev.barbeiro || client.barbers[0];
+        const movido = await comTrava(client.calendarId, async () => {
+          const eventos = await gcal.listEventsForDay(client.calendarId, novoDia);
+          if (!sched.canFit("0000-00-00", barbeiro, hora, minutos, H, eventos, ev.id, client.services)) {
+            throw new Error(`Não deu para passar ${ev.cliente} para ${hora}: ${sched.motivoNaoCabe(barbeiro, hora, minutos, H, eventos, ev.id, client.services)}. O agendamento continua às ${ev.hora}.`);
+          }
+          return gcal.moveEvent(client.calendarId, ev.id, { dateISO: novoDia, hora, minutos, barbeiro });
+        });
+        return { ok: true, cliente: ev.cliente, servico: ev.servico, de: `${sched.br(dia)} ${ev.hora}`, para: `${sched.WEEK[sched.fromIso(novoDia).getDay()]} ${sched.br(novoDia)} ${(movido && movido.hora) || hora}`, aviso: ev.telefone ? "O cliente marcou pelo WhatsApp; avise o dono que ele não foi notificado da troca." : undefined };
+      },
+    },
+    {
+      name: "cancelar_agendamento_cliente",
+      description: "CANCELA um agendamento de cliente a pedido do DONO (ex.: 'cancela o Mizrahi das 15:30', 'desmarca o cliente das 14h'). Some da agenda e o horário fica livre. Para trocar de horário use remarcar_cliente.",
+      parameters: {
+        type: "object",
+        properties: {
+          ...DATA_PARAM,
+          hora: { type: "string", description: "HH:MM do agendamento a cancelar." },
+          nome_cliente: { type: "string", description: "Nome do cliente, se o dono disse." },
+        },
+        required: [],
+      },
+      async execute(args) {
+        const dia = resolveDia(args, client.timezone);
+        const ev = await acharAgendamento(dia, args.hora, args.nome_cliente);
+        await gcal.cancelEvent(client.calendarId, ev.id);
+        return { ok: true, cancelado: `${ev.cliente}, ${ev.servico}, ${sched.br(dia)} às ${ev.hora}`, aviso: ev.telefone ? "O cliente marcou pelo WhatsApp e não foi avisado do cancelamento." : undefined };
       },
     },
     {

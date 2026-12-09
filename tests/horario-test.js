@@ -114,6 +114,20 @@ console.log("OK: regras do horário especial");
   eventos.push({ id: "m1", hora: "14:00", fimHora: "15:30", cliente: "Mão", servico: "Corte", barbeiro: "Elias", situacao: "agendado", origem: "balcao" });
   listaB = (await tools2.find((t) => t.name === "ver_horarios_livres").execute({ data: quarta, servico: "Corte" })).livres.Elias;
   assert.ok(!listaB.includes("14:00") && !listaB.includes("14:30") && !listaB.includes("15:00") && listaB.includes("15:30"), listaB.join(","));
+  // dono troca o horário de um cliente (move o mesmo, não duplica) e cancela
+  gcal.moveEvent = async (cal, id, d) => { const e = eventos.find((x) => x.id === id); e.hora = d.hora; e.fimHora = null; return { hora: d.hora }; };
+  gcal.cancelEvent = async (cal, id) => { eventos.find((x) => x.id === id).situacao = "cancelado"; return { ok: true }; };
+  eventos.push({ id: "z1", hora: "15:30", cliente: "Mizrahi", servico: "Corte", barbeiro: "Elias", situacao: "agendado", origem: "balcao" });
+  const remarcar = owner.find((t) => t.name === "remarcar_cliente");
+  const cancelar = owner.find((t) => t.name === "cancelar_agendamento_cliente");
+  const rem = await remarcar.execute({ data: quarta, hora_atual: "15:30", nova_hora: "13:30" });
+  assert.strictEqual(rem.ok, true);
+  assert.strictEqual(eventos.filter((e) => e.cliente === "Mizrahi" && e.situacao !== "cancelado").length, 1);
+  assert.strictEqual(eventos.find((e) => e.id === "z1").hora, "13:30");
+  await assert.rejects(() => remarcar.execute({ data: quarta, nome_cliente: "Mizrahi", nova_hora: "14:00" }), /bate com Mão/);
+  await cancelar.execute({ data: quarta, nome_cliente: "mizrahi" });
+  assert.strictEqual(eventos.find((e) => e.id === "z1").situacao, "cancelado");
+  console.log("OK: dono troca e cancela cliente sem duplicar");
   // dono registra atendimento de hoje que já passou
   const hojeISO = sched.isoToday();
   if (sched.isOpenDay(hojeISO, client.businessHours) && sched.nowHM() > "10:30") {
