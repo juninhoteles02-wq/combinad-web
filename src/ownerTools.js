@@ -259,7 +259,11 @@ function buildOwnerTools(client) {
           // O dono pode registrar atendimento de hoje que já passou (ex.: o cliente das 9:30 que já foi atendido):
           // a data "0000-00-00" desliga só a checagem de "horário que já passou"; expediente e conflitos continuam valendo.
           if (!sched.canFit("0000-00-00", barbeiro, hora, minutos, H, eventos, null, client.services)) {
-            throw new Error("Esse horário não está livre (ou está fora do expediente do dia). Veja a agenda do dia e escolha outro.");
+            const motivo = sched.motivoNaoCabe(barbeiro, hora, minutos, H, eventos, null, client.services);
+            const dica = /expediente/.test(motivo)
+              ? " Se o dono quiser atender fora do expediente, use definir_horario_do_dia para estender o horário desse dia (com a confirmação dele) e tente de novo."
+              : " Ofereça ao dono o horário livre mais próximo.";
+            throw new Error(`Não deu para marcar ${args.nome_cliente} às ${hora}: ${motivo}.${dica}`);
           }
           return gcal.createEvent(client.calendarId, { dateISO: dia, hora, minutos, cliente: args.nome_cliente, servico, barbeiro, telefone: "", origem: "balcao" });
         });

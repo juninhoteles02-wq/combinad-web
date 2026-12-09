@@ -181,6 +181,26 @@ function canFit(dateISO, barbeiro, timeHM, minutos, hours, events, ignoreId, ser
   return true;
 }
 
+// Por que um horário não cabe, em português, para o dono entender (canFit só diz sim/não).
+function motivoNaoCabe(barbeiro, timeHM, minutos, hours, events, ignoreId, services) {
+  const ini = hours.openTime ? toMin(hours.openTime) : hours.openHour * 60;
+  const fim = hours.closeTime ? toMin(hours.closeTime) : hours.closeHour * 60;
+  const hm = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+  const comeca = toMin(timeHM), termina = comeca + minutos;
+  if (comeca < ini) return `o expediente desse dia começa às ${hm(ini)}`;
+  if (termina > fim) return `o expediente desse dia vai até ${hm(fim)} e o serviço (${minutos} min) terminaria às ${hm(termina)}`;
+  for (const t of timesOfDayFromHora(timeHM, Math.round(minutos / 30))) {
+    if (isLunch(t, hours)) return `cai no horário de almoço (${t})`;
+  }
+  for (const ev of events || []) {
+    if (ev.id === ignoreId || ev.situacao === "cancelado" || (ev.barbeiro && barbeiro && ev.barbeiro !== barbeiro)) continue;
+    const dur = ev.fimHora ? toMin(ev.fimHora) - toMin(ev.hora) : ((services && services[ev.servico] && services[ev.servico].min) || 30);
+    const a = toMin(ev.hora), b = a + dur;
+    if (a < termina && comeca < b) return `bate com ${ev.cliente} (${ev.servico}, ${ev.hora} às ${hm(b)})`;
+  }
+  return "o horário não está livre";
+}
+
 function isoFromDate(d) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
@@ -218,6 +238,6 @@ module.exports = {
   WEEK, WEEK_S,
   isoToday, nowHM, fromIso, br,
   isOpenDay, isLunch, timesOfDay, horasDoDia, horariosDoDia, nextOpenDays, calendario, proximoDiaDoMes,
-  checkDay, isPast, occupiedSlots, canFit, timesOfDayFromHora,
+  checkDay, isPast, occupiedSlots, canFit, motivoNaoCabe, timesOfDayFromHora,
   startOfWeek, startOfMonth, daysBetween,
 };

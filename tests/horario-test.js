@@ -109,7 +109,7 @@ console.log("OK: regras do horário especial");
   // agendar para cliente: marca; segundo no mesmo horário é recusado
   const a = await agendar.execute({ data: quarta, hora: "9:30", servico: "Corte simples", nome_cliente: "Kauan" });
   assert.strictEqual(a.ok, true); assert.strictEqual(a.hora, "09:30");
-  await assert.rejects(() => agendar.execute({ data: quarta, hora: "09:30", servico: "Corte", nome_cliente: "Outro" }), /não está livre/);
+  await assert.rejects(() => agendar.execute({ data: quarta, hora: "09:30", servico: "Corte", nome_cliente: "Outro" }), /bate com Kauan/);
   // agendamento criado à mão com duração diferente (fim no evento) bloqueia o tempo real
   eventos.push({ id: "m1", hora: "14:00", fimHora: "15:30", cliente: "Mão", servico: "Corte", barbeiro: "Elias", situacao: "agendado", origem: "balcao" });
   listaB = (await tools2.find((t) => t.name === "ver_horarios_livres").execute({ data: quarta, servico: "Corte" })).livres.Elias;
@@ -156,3 +156,13 @@ console.log("OK: regras do horário especial");
   assert.ok(txt.includes("sexta-feira das 10h às 20h") && txt.includes("sábado das 9h às 18h (almoço 12h30 às 13h)"), txt.match(/Funcionamento:.*/)[0]);
   console.log("OK: horário por dia da semana (ter-qui 9-17, sex 10-20, sáb 9-18, almoço sáb 12:30)");
 })();
+{
+  const assert = require("assert");
+  const s = require("../src/scheduling");
+  const H = { openTime: "09:00", closeTime: "17:00", lunchStartTime: "12:00", lunchEndTime: "13:00" };
+  const ev = [{ id: "a", hora: "16:00", fimHora: "17:00", cliente: "Rezande", servico: "Corte + Barba", barbeiro: "Elias", situacao: "confirmado" }];
+  assert(/vai até 17:00/.test(s.motivoNaoCabe("Elias", "18:00", 30, H, ev)));
+  assert(/Rezande/.test(s.motivoNaoCabe("Elias", "16:30", 30, H, ev)));
+  assert(/almo/.test(s.motivoNaoCabe("Elias", "12:00", 30, H, ev)));
+  console.log("ok: motivo claro quando o dono tenta marcar e não cabe");
+}
