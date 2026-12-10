@@ -22,7 +22,7 @@ async function postMessage(phoneNumberId, payload, rotulo, telefone) {
         err.status = res.status;
         throw err;
       }
-    });
+    }, { tentativas: 4, baseMs: 1000 }); // ~1s, 3s, 9s: a Meta costuma voltar em segundos
     return true;
   } catch (err) {
     console.error(`Falha ao enviar ${rotulo}:`, err.message);

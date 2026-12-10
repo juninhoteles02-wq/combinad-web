@@ -121,3 +121,11 @@ run().catch((err) => { console.error("FALHOU:", err); process.exit(1); });
   if (r !== "ok" || n !== 3) throw new Error("retry falhou");
   console.log("ok: rate limit do Google tenta de novo");
 })().catch((e) => { console.error(e); process.exit(1); });
+{
+  const { ehPassageiro } = require("../src/alerts");
+  const e = Object.assign(new Error('WhatsApp respondeu 400: {"error":{"message":"(#2) Service temporarily unavailable","code":2,"type":"OAuthException","is_transient":true}}'), { status: 400 });
+  if (!ehPassageiro(e)) throw new Error("WhatsApp is_transient deveria tentar de novo");
+  const e2 = Object.assign(new Error('WhatsApp respondeu 400: {"error":{"message":"(#131047) Re-engagement message","code":131047}}'), { status: 400 });
+  if (ehPassageiro(e2)) throw new Error("131047 não é passageiro");
+  console.log("ok: falha momentânea do WhatsApp tenta de novo");
+}

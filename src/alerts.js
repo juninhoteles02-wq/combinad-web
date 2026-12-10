@@ -135,6 +135,9 @@ function ehPassageiro(err) {
   const status = Number(err.status || err.code || (err.response && err.response.status));
   if (status === 429 || (status >= 500 && status < 600)) return true;
   const msg = String(err.message || "");
+  // Meta/WhatsApp: instabilidade momentânea vem como 400 com "is_transient": true
+  // (ex.: 9/12, "(#2) Service temporarily unavailable"). Códigos 1, 2, 4, 130429, 131000 e 131016 também passam sozinhos.
+  if (/"is_transient"\s*:\s*true/.test(msg) || /"code"\s*:\s*(1|2|4|130429|131000|131016)\b/.test(msg)) return true;
   if (status === 403 && /rate ?limit|userRateLimit|too many requests/i.test(msg)) return true; // limite por minuto do Google
   return /fetch failed|ECONNRESET|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|socket hang up|network/i.test(msg);
 }
