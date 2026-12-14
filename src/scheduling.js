@@ -26,7 +26,15 @@ function br(dateISO) {
   return `${d}/${m}`;
 }
 
+// hours.especiais: datas fixas no cadastro que trocam o horário normal (ex.: fim de ano).
+// { "2026-12-20": { abre: "10:00", fecha: "15:00" }, "2026-12-25": { fechado: true } }
+function especialDoCadastro(hours, dateISO) {
+  return (hours && hours.especiais && hours.especiais[dateISO]) || null;
+}
+
 function isOpenDay(dateISO, hours) {
+  const e = especialDoCadastro(hours, dateISO);
+  if (e) return !e.fechado;
   const dow = fromIso(dateISO).getDay();
   return dow >= hours.openDay && dow <= hours.closeDay;
 }
@@ -41,11 +49,17 @@ function isLunch(timeHM, hours) {
 // senão o padrão (openHour/closeHour/lunchStart/lunchEnd).
 function horariosDoDia(hours, dateISO) {
   const d = hours.dias && hours.dias[fromIso(dateISO).getDay()];
-  if (!d) return hours;
+  const e = especialDoCadastro(hours, dateISO);
+  if (!d && !e) return hours;
   const out = { ...hours };
-  if (d.abre) out.openTime = d.abre;
-  if (d.fecha) out.closeTime = d.fecha;
-  if (d.almoco) { out.lunchStartTime = d.almoco[0]; out.lunchEndTime = d.almoco[1]; }
+  for (const x of [d, e]) {
+    if (!x) continue;
+    if (x.abre) out.openTime = x.abre;
+    if (x.fecha) out.closeTime = x.fecha;
+    if (x.almoco) { out.lunchStartTime = x.almoco[0]; out.lunchEndTime = x.almoco[1]; }
+    if (x.almoco === null) { out.lunchStartTime = "00:00"; out.lunchEndTime = "00:00"; }
+  }
+  if (e && e.fechado) out.fechado = true;
   return out;
 }
 

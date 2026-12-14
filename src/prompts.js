@@ -35,7 +35,17 @@ function funcionamentoTexto(h) {
     if (!x) continue;
     partes.push(`${sched.WEEK[d]} das ${hm(x.abre)} às ${hm(x.fecha)}${x.almoco ? ` (almoço ${hm(x.almoco[0])} às ${hm(x.almoco[1])})` : ""}`);
   }
-  return partes.join("; ") + ". Nos outros dias a barbearia não abre.";
+  let texto = partes.join("; ") + ". Nos outros dias a barbearia não abre.";
+  // Datas especiais do cadastro (ex.: fim de ano), só as de hoje em diante.
+  const hoje = sched.isoToday();
+  const esp = Object.keys(h.especiais || {}).filter((d) => d >= hoje).sort();
+  if (esp.length) {
+    texto += " Horários especiais (valem no lugar do normal, inclusive domingo e segunda): " + esp.map((d) => {
+      const e = h.especiais[d];
+      return `${sched.WEEK[sched.fromIso(d).getDay()]} ${sched.br(d)}: ${e.fechado ? "FECHADO" : `${hm(e.abre)} às ${hm(e.fecha)}`}`;
+    }).join("; ") + ".";
+  }
+  return texto;
 }
 
 function espTexto(esp) {

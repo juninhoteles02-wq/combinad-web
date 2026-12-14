@@ -8,7 +8,9 @@ const c = getClientById("elias");
 const SV = c.services;
 
 // um dia útil futuro (terça a sábado) e um domingo/segunda futuros
-const futuro = (dow) => { const d = new Date(); d.setDate(d.getDate() + 7); while (d.getDay() !== dow) d.setDate(d.getDate() + 1); return s.isoFromDate ? s.isoFromDate(d) : `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
+// (pula datas com horário especial no cadastro, ex.: fim de ano)
+const isoDe = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const futuro = (dow) => { const d = new Date(); d.setDate(d.getDate() + 7); while (d.getDay() !== dow || (c.businessHours.especiais || {})[isoDe(d)]) d.setDate(d.getDate() + 1); return isoDe(d); };
 const terca = futuro(2), domingo = futuro(0), segunda = futuro(1);
 const H = s.horariosDoDia(c.businessHours, terca); // terça: 9h às 17h
 

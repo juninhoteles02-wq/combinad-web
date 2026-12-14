@@ -45,6 +45,21 @@ const CLIENTS = [
         5: { abre: "10:00", fecha: "20:00", almoco: ["12:00", "13:00"] }, // sexta
         6: { abre: "09:00", fecha: "18:00", almoco: ["12:30", "13:00"] }, // sábado
       },
+      // Horários de fim de ano 2026 (pedido do Júnior em 14/12). Almoço padrão 12h-13h nesses dias.
+      especiais: {
+        "2026-12-20": { abre: "10:00", fecha: "15:00" }, // domingo
+        "2026-12-21": { abre: "09:00", fecha: "20:00" }, // segunda
+        "2026-12-22": { abre: "09:00", fecha: "18:00" }, // terça
+        "2026-12-23": { abre: "07:00", fecha: "22:00" }, // quarta
+        "2026-12-24": { abre: "07:00", fecha: "22:00" }, // quinta
+        "2026-12-25": { fechado: true }, // Natal
+        "2026-12-26": { abre: "10:00", fecha: "18:00", almoco: ["12:00", "13:00"] }, // sábado
+        "2026-12-27": { abre: "09:00", fecha: "15:00" }, // domingo
+        "2026-12-28": { abre: "09:00", fecha: "19:00" }, // segunda
+        "2026-12-29": { abre: "08:00", fecha: "21:00" }, // terça
+        "2026-12-30": { abre: "07:00", fecha: "21:00" }, // quarta
+        "2026-12-31": { abre: "09:00", fecha: "14:00" }, // quinta
+      },
     },
     owner: {
       phone: (process.env.ELIAS_OWNER_PHONE || "").replace(/\D/g, ""),

@@ -180,3 +180,23 @@ console.log("OK: regras do horário especial");
   assert(/almo/.test(s.motivoNaoCabe("Elias", "12:00", 30, H, ev)));
   console.log("ok: motivo claro quando o dono tenta marcar e não cabe");
 }
+// ---- horários de fim de ano do cadastro (Don Correia, dez/2026) ----
+(() => {
+  const assert = require("assert");
+  const sched = require("../src/scheduling");
+  const { CLIENTS } = require("../src/config");
+  const c = CLIENTS.find((x) => x.id === "elias");
+  const H = c.businessHours;
+  const grade = (iso, min = 30) => sched.timesOfDay(sched.horariosDoDia(H, iso)).filter((t) => sched.canFit("0000-00-00", "Elias", t, min, sched.horariosDoDia(H, iso), [], null, c.services));
+  assert(sched.isOpenDay("2026-12-20", H) && sched.isOpenDay("2026-12-21", H), "domingo 20 e segunda 21 abrem");
+  assert(!sched.isOpenDay("2026-12-25", H), "Natal fechado");
+  assert(!sched.isOpenDay("2027-01-03", H), "domingo comum continua fechado");
+  assert.strictEqual(grade("2026-12-20")[0], "10:00"); assert.strictEqual(grade("2026-12-20").pop(), "14:30");
+  assert.strictEqual(grade("2026-12-23")[0], "07:00"); assert.strictEqual(grade("2026-12-23").pop(), "21:30");
+  assert.strictEqual(grade("2026-12-31").pop(), "13:30");
+  assert.strictEqual(grade("2026-12-29")[0], "08:00"); assert.strictEqual(grade("2026-12-29").pop(), "20:30");
+  assert(!grade("2026-12-23").includes("12:00"), "almoço mantido");
+  assert.strictEqual(grade("2027-01-06").pop(), "18:30", "quarta normal depois do fim de ano");
+  assert.throws(() => sched.checkDay("2026-12-25", H), /não abre/);
+  console.log("OK: horários especiais de fim de ano");
+})();
