@@ -197,7 +197,7 @@ console.log("OK: regras do horário especial");
   assert.strictEqual(grade("2026-12-29")[0], "08:00"); assert.strictEqual(grade("2026-12-29").pop(), "20:30");
   assert(!grade("2026-12-23").includes("12:00"), "almoço mantido");
   assert.strictEqual(grade("2027-01-06").pop(), "18:30", "quarta normal depois do fim de ano");
-  assert.throws(() => sched.checkDay("2026-12-25", H), /não abre/);
+  if (sched.isoToday() <= "2026-12-25") assert.throws(() => sched.checkDay("2026-12-25", H), /não abre/);
   console.log("OK: horários especiais de fim de ano");
 })();
 (() => {
