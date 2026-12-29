@@ -58,7 +58,7 @@ const CLIENTS = [
         "2026-12-28": { abre: "09:00", fecha: "19:00" }, // segunda
         "2026-12-29": { abre: "08:00", fecha: "21:00" }, // terça
         "2026-12-30": { abre: "07:00", fecha: "21:00" }, // quarta
-        "2026-12-31": { abre: "09:00", fecha: "14:00" }, // quinta
+        "2026-12-31": { abre: "09:00", fecha: "14:00", almoco: null }, // quinta, sem almoço (pedido 29/12)
       },
     },
     owner: {

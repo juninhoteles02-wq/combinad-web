@@ -200,3 +200,12 @@ console.log("OK: regras do horário especial");
   assert.throws(() => sched.checkDay("2026-12-25", H), /não abre/);
   console.log("OK: horários especiais de fim de ano");
 })();
+(() => {
+  const assert = require("assert");
+  const sched = require("../src/scheduling");
+  const c = require("../src/config").CLIENTS.find((x) => x.id === "elias");
+  const H = sched.horariosDoDia(c.businessHours, "2026-12-31");
+  const g = sched.timesOfDay(H).filter((t) => sched.canFit("0000-00-00", "Elias", t, 30, H, [], null, c.services));
+  assert(g.includes("12:00") && g.includes("12:30") && g[0] === "09:00" && g.pop() === "13:30", g.join(","));
+  console.log("OK: 31/12 sem almoço");
+})();
