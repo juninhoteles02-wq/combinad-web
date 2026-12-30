@@ -50,12 +50,20 @@ function falaDeHorarios(texto) {
   return /(nao (vai |vamos |iremos )?(abr|funcion|atend|trabalh)|(estara|estaremos|vai estar|esta) fechad|feriado|recesso|nao tem expediente|nao esta dentro dos proximos|envie uma data entre|escolha uma data entre|dentro dos proximos dias)/.test(t);
 }
 
+// Texto que diz que marcou / que já está marcado (ex.: 30/12, "Já tem um Igor agendado às 15:30"
+// e "Agendei o Gustavo..." sem ter chamado ferramenta nenhuma: nada foi gravado na agenda).
+function afirmaAgendamento(texto) {
+  const t = String(texto || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return /(agendei|marquei|remarquei|cancelei|desmarquei|reagendei|(ja |esta |estao |foi |ficou |fica )(agendad|marcad|confirmad|remarcad|cancelad)|ja tem (um |uma |o |a )?.{0,30}(agendad|marcad)|seu (corte|horario|agendamento) (esta|foi|ficou)|agendamento (feito|criado|confirmado))/.test(t);
+}
+
 // history: [{role: "user"|"assistant", content: "..."}]  (sem o system prompt)
 // tools: array vindo de buildTools()/buildOwnerTools(), cada um com .execute(args)
 async function runConversation({ systemPrompt, history, tools, maxRounds = 6 }) {
   const toolByName = new Map(tools.map((t) => [t.name, t]));
   const messages = [{ role: "system", content: systemPrompt }, ...history];
   let empurrada = false;
+  let cobrouAgenda = false;
   const descartaveis = [];
   const consultou = new Set(); // ferramentas chamadas neste atendimento
 
@@ -83,6 +91,20 @@ async function runConversation({ systemPrompt, history, tools, maxRounds = 6 }) 
         descartaveis.push(msg, nota);
         messages.push(nota);
         continue;
+      }
+      // Disse que agendou / que já está agendado sem ter chamado nenhuma ferramenta neste turno: inventou.
+      // O histórico só guarda texto, então a IA às vezes copia respostas antigas ("Agendei o X...").
+      if (consultou.size === 0 && afirmaAgendamento(texto)) {
+        if (!cobrouAgenda && round < maxRounds - 1) {
+          cobrouAgenda = true;
+          console.log("[IA] afirmou agendamento sem usar ferramenta; mandando usar a agenda:", texto.slice(0, 120));
+          const nota = { role: "user", content: "[sistema] Você respondeu sobre agendamento sem usar nenhuma ferramenta, então nada foi gravado nem conferido. O histórico pode estar desatualizado: não confie nele. Faça agora o que foi pedido com as ferramentas (para marcar, chame a ferramenta de agendamento; para saber se já existe, consulte a agenda do dia) e responda só com o resultado delas." };
+          descartaveis.push(msg, nota);
+          messages.push(nota);
+          continue;
+        }
+        console.log("[IA] insistiu em afirmar agendamento sem ferramenta; resposta trocada:", texto.slice(0, 120));
+        return { text: "Não consegui confirmar isso na agenda agora. Pode mandar o pedido de novo?", messages: messages.slice(1).filter((m) => !descartaveis.includes(m) && m !== msg) };
       }
       return { text: texto, messages: messages.slice(1).filter((m) => !descartaveis.includes(m)) };
     }
@@ -112,4 +134,4 @@ async function runConversation({ systemPrompt, history, tools, maxRounds = 6 }) 
   return { text: "Desculpa, não consegui terminar agora. Pode repetir sua última mensagem?", messages: messages.slice(1) };
 }
 
-module.exports = { runConversation, ehAnuncio, falaDeHorarios };
+module.exports = { runConversation, ehAnuncio, falaDeHorarios, afirmaAgendamento };

@@ -204,3 +204,13 @@ console.log("botoes-test OK");
   assert(cal.split("; ").length === 60 && /= \d{4}-\d{2}-\d{2}/.test(cal));
   console.log("ok: data distante não é recusada e calendário de 60 dias");
 }
+{
+  const assert = require("assert");
+  const { afirmaAgendamento } = require("../src/ai");
+  assert(afirmaAgendamento("Já tem um Igor agendado para hoje às 15:30. Esse é o mesmo cliente?"));
+  assert(afirmaAgendamento("Já está agendado o Gustavo para hoje, quarta-feira, 30/12, às 14:30"));
+  assert(afirmaAgendamento("Agendei o Gustavo para hoje às 14:30."));
+  assert(!afirmaAgendamento("Show! Pra qual dia e horário você quer?"));
+  assert(!afirmaAgendamento("Qual o nome do cliente?"));
+  console.log("ok: 'agendei' / 'já está agendado' sem ferramenta é barrado");
+}

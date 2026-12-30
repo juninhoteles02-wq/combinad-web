@@ -16,7 +16,8 @@ const { buildOwnerTools } = require("../src/ownerTools");
 
 const client = getClientById("elias");
 const today = sched.isoToday();
-const tomorrow = sched.nextOpenDays(client.businessHours, 6)[1];
+// primeiro dia aberto depois de hoje sem horário especial no cadastro (ex.: 31/12 fecha às 14h)
+const tomorrow = sched.nextOpenDays(client.businessHours, 20).slice(1).find((d) => !(client.businessHours.especiais || {})[d]);
 // Preços lidos do config (assim o teste não quebra quando o dono muda os valores).
 const PRECO = Object.fromEntries(Object.entries(client.services).map(([nome, sv]) => [nome, sv.price]));
 
